@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 三个节点与连线：克制的关系图谱意象 -->
+    <path
+        android:pathData="M54,42 L40,66 M54,42 L68,66"
+        android:strokeColor="#AC5D3E"
+        android:strokeWidth="3"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M44,40 a10,10 0 1,0 20,0 a10,10 0 1,0 -20,0"
+        android:fillColor="#AC5D3E" />
+    <path
+        android:pathData="M31,68 a8,8 0 1,0 16,0 a8,8 0 1,0 -16,0"
+        android:fillColor="#9A958A" />
+    <path
+        android:pathData="M61,68 a8,8 0 1,0 16,0 a8,8 0 1,0 -16,0"
+        android:fillColor="#9A958A" />
+</vector>

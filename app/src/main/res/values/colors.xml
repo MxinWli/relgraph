@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 仅用于 Window 背景，界面颜色以 Compose 主题 token 为准 -->
+    <color name="background">#F5F3EE</color>
+    <color name="ic_launcher_background">#F5F3EE</color>
+</resources>

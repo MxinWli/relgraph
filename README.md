@@ -1,0 +1,204 @@
+# 关系图谱（Android）· v1.0
+
+个人使用、纯本地、单机的「通用关系图谱编辑器」。每张图谱由人物、连线、自定义字段组成，以力导向网状图展示；分类、颜色、聚拢方式全部由用户自定义。v1.0 按《关系图谱 App 开发说明（Android）》第 0–6 阶段全部实现。
+
+- 技术栈：Kotlin + Jetpack Compose + Material 3，Room，Coroutines/Flow，MVVM，Navigation Compose，kotlinx.serialization，Coil
+- minSdk 26 / targetSdk 34 / AGP 8.5.2 / Gradle 8.9 / Kotlin 2.0.20 / KSP（Room）
+- 单 module：`app`
+
+## 当前状态
+
+| 项目 | 结果 |
+| --- | --- |
+| 阶段 0–6 | 已实现（见下方验收对照） |
+| `:app:assembleDebug` | 通过，APK 约 17.8 MB（debug 含 Compose tooling） |
+| `:app:testDebugUnitTest` | 44 个 JVM 单元测试全部通过 |
+| 业务规则 R1–R14 | 全部落在 `domain/` 纯函数，并有单元测试覆盖 |
+| 深色 / 浅色主题 | 均已实现，颜色只在 `ui/theme/Theme.kt` 定义 |
+| 运行时冒烟 | 已在 Pixel 6 / API 34 模拟器（1080×2400）安装运行并走通核心流程 |
+
+安装包路径：`app/build/outputs/apk/debug/app-debug.apk`
+
+## 界面截图
+
+| 图谱列表 | 人物卡 |
+| --- | --- |
+| ![图谱列表](docs/screenshot-list.png) | ![人物卡](docs/screenshot-person-card.png) |
+
+| 画布（浅色） | 画布（深色） |
+| --- | --- |
+| ![画布](docs/screenshot-canvas.png) | ![深色画布](docs/screenshot-canvas-dark.png) |
+
+截图来自模拟器上的实际运行，模板为「原神示例」，其中 Test 为冒烟测试时新增的人物（非模板数据）。
+
+## 快速开始
+
+环境要求：JDK 17、Android SDK Platform 34、Build-Tools 34.0.0。
+
+```powershell
+# 1. 配置 SDK（Android Studio 打开项目会自动生成 local.properties）
+#    local.properties: sdk.dir=D\:\\AndroidToolchain\\android-sdk
+
+# 2. 打包 debug APK
+.\scripts\build.ps1
+
+# 3. 运行单元测试
+.\scripts\test.ps1
+```
+
+也可以直接使用 Gradle：
+
+```powershell
+.\gradlew :app:assembleDebug
+.\gradlew :app:testDebugUnitTest   # 见下方“Windows 中文路径”说明
+```
+
+Android Studio：直接打开项目根目录，Sync 后运行 `app`。
+
+### Windows 中文路径注意
+
+本仓库目录名含中文（`关系图谱`）。这在 Windows + AGP 下有已知限制，项目已做如下处理：
+
+- `gradle.properties` 增加 `android.overridePathCheck=true`，否则 AGP 直接拒绝构建；
+- 实测**打包 APK、编译 Kotlin 在中文路径下都正常**；
+- 但 Gradle 的单元测试 worker 在部分 Windows/JDK 17 环境下会因 classpath 编码问题报 `ClassNotFoundException`。`scripts/test.ps1` 会自动在 `%LOCALAPPDATA%\relgraph-build` 建一个 ASCII 目录联接（junction），再从联接路径执行测试，从而绕开该问题；
+- `scripts/build.ps1`、`scripts/test.ps1` 都做了同样的自动处理。若长期迭代，建议把仓库移到纯 ASCII 路径（如 `D:\Projects\relgraph`），可完全避免此类问题。
+
+## 功能清单
+
+- **图谱列表**：新建（空白 / 原神示例 / 九子夺嫡示例）、重命名、删除、导出 zip、导入 zip。
+- **画布**：自绘力导向图；单指平移、双指缩放（0.3–3×）、拖节点松手保存、点击节点居中并高亮/淡化、连线模式、底部时间滑块、人物卡与说明抽屉。
+- **字段体系**：两级选项树、字段拖动排序、未分类机制、选项颜色/角标图标、筛选、⚠ 与待处理清单、字段功能（边缘底色 / 聚拢 / 角标）及占用替换确认。
+- **人物**：名字、圆形裁剪头像、完整图、两级字段取值、个人字段、备注、出现时间、边缘色（来源提示 + 恢复默认）、连线列表、删除（级联清图片）。
+- **连线**：关系名（带已用名称提示）、A→B / A←B / 双向 / 无箭头、起止时间、颜色、虚线、备注、删除；同一对人物支持多条。
+- **时间轴**：时间点增删改与拖动排序；无时间点时隐藏滑块。
+- **导入导出**：`graph.json` + `images/` 的 zip；导入时重映射所有 ID、复制图片，可直接二次导入。
+
+## 阶段验收对照
+
+| 阶段 | 内容 | 实现位置 | 状态 |
+| --- | --- | --- | --- |
+| 0 | 工程、Room、导航、深浅主题、图谱列表 CRUD | `data/`, `ui/list/`, `ui/theme/` | ✅ |
+| 1 | 人物/连线 CRUD、力导向画布、手势、人物卡、连线编辑 | `graph/`, `ui/graph/`, `ui/relation/` | ✅ |
+| 2 | 字段与选项、未分类、筛选、⚠、待处理 | `ui/field/`, `domain/`, `ui/pending/` | ✅ |
+| 3 | 边缘色、角标、聚拢、功能占用、个人改色/恢复 | `domain/ColorRules.kt`, `graph/ClusterLayout.kt` | ✅ |
+| 4 | 头像裁剪、完整图、角标图标、说明页 | `ui/person/`, `util/ImageStore.kt` | ✅ |
+| 5 | 时间点管理、滑块、R12 可见性 | `ui/timeline/`, `domain/VisibilityRules.kt` | ✅ |
+| 6 | zip 导入导出、三个模板 | `util/ImportExport.kt`, `util/TemplateSeeder.kt` | ✅ |
+
+具体测试覆盖：见 `app/src/test/java/com/diy/relgraph/domain/`（`UnclassifiedRulesTest`、`ColorRulesTest`、`FilterRulesTest`、`VisibilityRulesTest`、`FieldRulesTest`、`CascadeRulesTest`）。
+
+## 项目结构
+
+```
+app/src/main/java/com/diy/relgraph/
+├── RelGraphApp.kt            应用与 AppContainer（手写依赖容器）
+├── MainActivity.kt
+├── data/
+│   ├── entity/               Room 实体（Graph/TimePoint/Field/FieldOption/Person/…）
+│   ├── dao/                  各表 DAO 与 GraphSummary 投影
+│   ├── database/             AppDatabase、类型转换器
+│   ├── model/GraphData.kt    一张图谱的完整快照（UI 唯一数据源）
+│   └── repository/           GraphRepository / FieldRepository / PersonRepository /
+│                             RelationRepository / TimelineRepository / GraphDataLoader
+├── domain/                   纯 Kotlin 业务规则 + 单元测试目标
+│   ├── UnclassifiedRules.kt  R2–R6（未分类、选项树、删除回退）
+│   ├── FieldRules.kt         R1、R9（功能占用、排序）
+│   ├── ColorRules.kt         R7、R8（边缘色、角标、首字对比色）
+│   ├── VisibilityRules.kt    R12
+│   ├── FilterRules.kt        R13、R5
+│   ├── CascadeRules.kt       R10、R14 的级联删除计划
+│   ├── RelationRules.kt      R11
+│   └── ColorPalette.kt       9.2 图谱配色
+├── graph/                    画布引擎
+│   ├── Constants.kt          力导向参数与视觉常量
+│   ├── ForceLayout.kt        自写力导向（O(n²)，≤300 节点）
+│   ├── CameraState.kt        平移/缩放/200ms 镜头动画
+│   ├── ClusterLayout.kt      聚拢锚点与包围圆
+│   ├── GraphVisuals.kt       领域数据 → 可绘制视觉对象
+│   ├── NodeRenderer.kt       节点/连线/圆圈绘制
+│   └── GraphCanvas.kt        画布手势与绘制入口
+├── ui/
+│   ├── theme/Theme.kt        全部 UI 颜色 token、字体、圆角
+│   ├── components/           按钮、输入框、chip、抽屉、颜色选择器、拖拽排序…
+│   ├── list/                 图谱列表
+│   ├── graph/                画布页、人物卡、说明、筛选、时间滑块
+│   ├── person/               人物编辑、头像裁剪
+│   ├── relation/             连线编辑
+│   ├── field/                字段管理、字段详情（选项树）
+│   ├── timeline/             时间轴设置
+│   ├── pending/              待处理清单
+│   └── nav/AppNav.kt         路由
+└── util/                     ImageStore、ImportExport、TemplateSeeder、HSV 颜色、最近颜色
+```
+
+## 关键设计（为什么方便迭代）
+
+1. **单一数据快照**：`GraphDataLoader` 用 Room 的 Flow `combine` 出 `GraphData`，画布、人物卡、筛选、待处理全部由它推导。新增页面只要观察同一快照，不用再写查询。
+2. **规则与界面分离**：R1–R14 是 `domain/` 下的纯函数，输入输出都是不可变数据，不依赖 Android。改规则 → 改函数 + 补测试，仓库层只负责事务和文件清理。
+3. **参数集中**：力导向参数、节点尺寸、缩放阈值都在 `graph/Constants.kt`；UI 颜色/字体/圆角只在 `ui/theme/Theme.kt`；图谱配色在 `domain/ColorPalette.kt`。调视觉不用翻页面代码。
+4. **仓库测试化**：R10/R14 用 `CascadeRules` 生成计划（含要删除的图片路径），仓库按计划执行；这样级联逻辑也能被单元测试覆盖。
+5. **数据库可演进**：Room schema 导出到 `app/schemas/`，改版本时可 diff 出迁移；导入导出 DTO 与实体解耦，改字段时集中在一处。
+6. **手写轻量依赖**：`AppContainer` 集中构造仓库，ViewModel 通过 `factory` 注入；没有引入 DI 框架（技术栈约束）。
+7. **阶段化提交粒度**：按文档阶段拆分文件与验收清单（`docs/手动验收清单.md`），后续每个迭代可以只动 1–3 个文件。
+
+## 迭代指南
+
+### 调整力导向手感
+只改 `graph/Constants.kt`：`REPULSION`、`SPRING_LENGTH/STRENGTH`、`SELECTED_*`、`CLUSTER_*`、`DAMPING`、`ALPHA_DECAY`。物理循环在 `ForceLayout.step()`，绘制在 `NodeRenderer`。
+
+### 改配色 / 主题
+- 界面底色、文字、强调色：`ui/theme/Theme.kt`（浅色 `LightRelColors`、深色 `DarkRelColors`）。
+- 图谱人物环色预设：`domain/ColorPalette.kt`。
+- 组件里禁止写十六进制颜色，统一用 `RelTheme.colors`。
+
+### 新增/修改业务规则
+按文档“业务规则写成纯函数”：
+1. 在 `domain/` 对应文件加函数（输入 List<Entity>，输出变更数据）。
+2. 在 `app/src/test/java/.../domain/` 补测试（参考现有 Fixtures）。
+3. 在 `data/repository/` 的事务里调用；页面只读结果，不写规则。
+
+### 新增页面
+1. `ui/<feature>/XxxScreen.kt` + `XxxViewModel.kt`（仿 `ui/pending/`，最简单）。
+2. `ui/nav/AppNav.kt` 增加 `Routes` 常量、`composable` 与参数；从现有页面 `navigate`。
+3. 复用 `ui/components/Common.kt` 的脚手架、按钮、输入框、`RelBottomSheet`。
+
+### 数据库字段变更
+1. 改实体 → 提升 `@Database(version = N)`。
+2. 写 `Migration(N-1, N)` 并加入 `Room.databaseBuilder(...).addMigrations(...)`；`app/schemas` 可对比。
+3. 同步 `util/ImportExport.kt` 的 DTO 与映射。
+4. 在 `data/repository` 与 `GraphData` 里补字段。
+
+### 新增字段功能（例如“分组标签”）
+`FieldRole` 枚举 → `FieldRules.isFunctional` 自动生效 → 仓库 `FieldRepository.setRole` 已有冲突处理 → 画布 `GraphVisuals`/`GraphCanvas` 增加绘制 → `ui/field` 下拉里自动出现（使用 `FieldRole.entries`）。
+
+### 性能
+- 节点数 ≤300 时按文档 O(n²)，`ForceLayout.step` 已足够；
+- `ClusterLayout.circles` 预分组，避免每帧重复扫描；
+- 空闲时画布停止帧循环（`GraphViewModel.isSettled()` + `snapshotFlow` 等待 alpha 重置）；
+- 若未来 >300 节点：先引入空间网格/四叉树替换斥力双层循环，再考虑降帧。
+
+## 测试与验收
+
+```powershell
+.\scripts\test.ps1        # 44 个单元测试
+.\scripts\build.ps1       # 打包 APK
+```
+
+本机（Windows 11、JDK 17、Android SDK 34、Gradle 8.9）实测结果：
+
+- `:app:assembleDebug` → BUILD SUCCESSFUL，`app-debug.apk` 可解析出 `com.diy.relgraph` / `MainActivity` / minSdk 26 / targetSdk 34；
+- `:app:testDebugUnitTest` → 44 tests passed；
+- 已在 Pixel 6 / API 34 模拟器上实际安装运行，走通：新建空白与原神模板、打开画布、点选人物与人物卡、人物编辑与边缘色修改、字段管理、筛选、时间轴滑块、待处理清单、深色模式切换，全程无崩溃日志。
+
+仍需真机/模拟器手动确认的部分：头像圆形裁剪、完整图、角标图标、导入导出（SAF 交互）。首次安装请对照 `docs/手动验收清单.md` 逐项验证（约 15 分钟）。
+
+## 范围外（按文档第 7 节）
+
+多选字段（仅预留结构）、云同步/协作、连线再连线、多图谱互相引用、树形/环形布局、自定义公式、三层以上子选项。
+
+## 文档
+
+- `NOTES.md`：文档未规定处的取舍（逐条记录）
+- `docs/手动验收清单.md`：真机/模拟器验收步骤
+- `docs/迭代路线.md`：v1.1+ 的候选需求、改动点与验收标准
