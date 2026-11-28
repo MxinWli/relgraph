@@ -269,7 +269,7 @@ fun PersonEditScreen(
                             ColorDot(dotColor, size = 10.dp)
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = option?.name ?: "未分类",
+                                text = data.optionPath(option?.id),
                                 style = RelTheme.typography.bodySmall,
                                 color = colors.textSecondary,
                                 maxLines = 1,

@@ -121,10 +121,11 @@ fun GraphCanvas(
                                     if (dragging) {
                                         val node = layout.node(hitId!!)
                                         if (node != null) {
+                                            val worldDelta = camera.worldDelta(delta)
                                             layout.dragTo(
                                                 hitId!!,
-                                                node.x + delta.x / camera.scale,
-                                                node.y + delta.y / camera.scale,
+                                                node.x + worldDelta.x,
+                                                node.y + worldDelta.y,
                                             )
                                         }
                                         if (delta != Offset.Zero) change.consume()

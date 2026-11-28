@@ -68,11 +68,11 @@ class FieldDetailViewModel(
 
     fun importIcon(optionId: String, uri: Uri) {
         viewModelScope.launch {
-            val path = container.imageStore.importFromUri(uri, ImageStore.Kind.ICON)
-            if (path == null) {
-                message = "图标读取失败"
-            } else {
-                container.fieldRepository.setOptionIcon(optionId, path)
+            when (val result = container.imageStore.importFromUri(uri, ImageStore.Kind.ICON)) {
+                is ImageStore.PathOutcome.Success ->
+                    container.fieldRepository.setOptionIcon(optionId, result.path)
+                is ImageStore.PathOutcome.Failure ->
+                    message = "角标图标读取失败：${result.reason}"
             }
         }
     }

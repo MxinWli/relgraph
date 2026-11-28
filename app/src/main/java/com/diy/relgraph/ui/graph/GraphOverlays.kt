@@ -1,7 +1,8 @@
-package com.diy.relgraph.ui.graph
+﻿package com.diy.relgraph.ui.graph
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,6 +49,7 @@ import com.diy.relgraph.ui.components.OptionColorDot
 import com.diy.relgraph.ui.components.RelBottomSheet
 import com.diy.relgraph.ui.components.RelChip
 import com.diy.relgraph.ui.components.RelPrimaryButton
+import com.diy.relgraph.ui.components.RelSecondaryButton
 import com.diy.relgraph.ui.components.RelSectionLabel
 import com.diy.relgraph.ui.components.RelTextButton
 import com.diy.relgraph.ui.theme.RelTheme
@@ -80,6 +82,22 @@ fun ConnectBanner(personName: String, onCancel: () -> Unit) {
     }
 }
 
+/** 没有时间点时，画布底部显示「＋ 添加时间轴」入口。 */
+@Composable
+fun AddTimelineButton(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        RelSecondaryButton(
+            text = "＋ 添加时间轴",
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
 /** 底部时间滑块；图谱没有时间点时不显示。 */
 @Composable
 fun TimeSliderBar(
@@ -103,11 +121,28 @@ fun TimeSliderBar(
                 color = colors.accent,
             )
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onSettings, modifier = Modifier.size(32.dp)) {
+            // 文字标签的时间轴入口（阶段 7 第 4 项要求底部工具栏按钮必须带文字）
+            Row(
+                modifier = Modifier
+                    .height(32.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.surfaceAlt)
+                    .border(1.dp, colors.line, RoundedCornerShape(12.dp))
+                    .clickable(onClick = onSettings)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Icon(
                     imageVector = Icons.Outlined.Schedule,
-                    contentDescription = "时间轴设置",
+                    contentDescription = null,
                     tint = colors.textSecondary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = "时间轴",
+                    style = RelTheme.typography.labelMedium,
+                    color = colors.textPrimary,
                 )
             }
         }
@@ -231,7 +266,7 @@ fun PersonCardSheet(
                     val option = data.selectedOption(person.id, field.id)
                     if (option != null) {
                         RelChip(
-                            text = option.name,
+                            text = data.optionPath(option.id),
                             leading = { OptionColorDot(option, size = 8.dp) },
                         )
                     }
@@ -346,7 +381,7 @@ fun PersonDetailSheet(
         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
             data.fields.forEach { field ->
                 val option = data.selectedOption(person.id, field.id)
-                DetailRow(label = field.name, value = option?.name ?: "未分类")
+                DetailRow(label = field.name, value = data.optionPath(option?.id))
             }
             customFields.forEach { field ->
                 DetailRow(label = field.key, value = field.value)

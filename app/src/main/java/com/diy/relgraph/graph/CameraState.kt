@@ -1,4 +1,4 @@
-﻿package com.diy.relgraph.graph
+package com.diy.relgraph.graph
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
@@ -53,6 +53,12 @@ class CameraState {
     fun worldToScreen(world: Offset): Offset = viewportCenter + (world - center) * zoom
 
     fun screenToWorld(screen: Offset): Offset = center + (screen - viewportCenter) / zoom
+
+    /**
+     * 屏幕像素增量换算成世界坐标（dp）增量。
+     * 拖动节点必须走这里，保证手指移动多少像素、节点就移动多少像素（1:1）。
+     */
+    fun worldDelta(screenDelta: Offset): Offset = screenDelta / zoom
 
     /** 单指拖动空白处平移。 */
     fun pan(deltaScreen: Offset) {

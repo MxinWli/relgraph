@@ -127,4 +127,22 @@ class UnclassifiedRulesTest {
         assertTrue(UnclassifiedRules.isUnclassifiedValue("p9", "country", options, emptyList()))
         assertNull(UnclassifiedRules.unclassifiedOf("unknown", options))
     }
+
+    @Test
+    fun `子选项展示为父级路径`() {
+        assertEquals("璃月 › 璃月港", UnclassifiedRules.optionPath("c_li_port", options))
+        assertEquals("璃月", UnclassifiedRules.optionPath("c_li", options))
+        assertEquals("未分类", UnclassifiedRules.optionPath("c_un", options))
+        assertEquals("未分类", UnclassifiedRules.optionPath("missing", options))
+        assertEquals("未分类", UnclassifiedRules.optionPath(null, options))
+    }
+
+    @Test
+    fun `取值校验只接受该字段的合法选项`() {
+        assertTrue(UnclassifiedRules.isValidValue("country", "c_li_port", options))
+        assertTrue(UnclassifiedRules.isValidValue("country", "c_un", options))
+        assertFalse(UnclassifiedRules.isValidValue("country", "e_un", options))
+        assertFalse(UnclassifiedRules.isValidValue("country", "missing", options))
+        assertFalse(UnclassifiedRules.isValidValue("element", "c_li", options))
+    }
 }

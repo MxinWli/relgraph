@@ -1,6 +1,9 @@
-# 关系图谱（Android）· v1.0
+# 关系图谱（Android）· v1.1（阶段 7 第一批）
 
-个人使用、纯本地、单机的「通用关系图谱编辑器」。每张图谱由人物、连线、自定义字段组成，以力导向网状图展示；分类、颜色、聚拢方式全部由用户自定义。v1.0 按《关系图谱 App 开发说明（Android）》第 0–6 阶段全部实现。
+个人使用、纯本地、单机的「通用关系图谱编辑器」。每张图谱由人物、连线、自定义字段组成，以力导向网状图展示；分类、颜色、聚拢方式全部由用户自定义。
+
+- v1.0：按开发说明完成阶段 0–6（全部功能）。
+- v1.1：按新版开发说明执行阶段 7；当前完成**第一批第 1–4 项**（拖动、选图、子选项、时间轴入口），第二批第 5–9 项（点击流程/详情页/弹出层/按钮布局/泡泡物理/图谱分类）按文档另开一次会话执行。
 
 - 技术栈：Kotlin + Jetpack Compose + Material 3，Room，Coroutines/Flow，MVVM，Navigation Compose，kotlinx.serialization，Coil
 - minSdk 26 / targetSdk 34 / AGP 8.5.2 / Gradle 8.9 / Kotlin 2.0.20 / KSP（Room）
@@ -11,8 +14,9 @@
 | 项目 | 结果 |
 | --- | --- |
 | 阶段 0–6 | 已实现（见下方验收对照） |
+| 阶段 7 第一批 | 第 1–4 项已完成并验证；第二批待做 |
 | `:app:assembleDebug` | 通过，APK 约 17.8 MB（debug 含 Compose tooling） |
-| `:app:testDebugUnitTest` | 44 个 JVM 单元测试全部通过 |
+| `:app:testDebugUnitTest` | 53 个 JVM 单元测试全部通过 |
 | 业务规则 R1–R14 | 全部落在 `domain/` 纯函数，并有单元测试覆盖 |
 | 深色 / 浅色主题 | 均已实现，颜色只在 `ui/theme/Theme.kt` 定义 |
 | 运行时冒烟 | 已在 Pixel 6 / API 34 模拟器（1080×2400）安装运行并走通核心流程 |
@@ -30,6 +34,22 @@
 | ![画布](docs/screenshot-canvas.png) | ![深色画布](docs/screenshot-canvas-dark.png) |
 
 截图来自模拟器上的实际运行，模板为「原神示例」，其中 Test 为冒烟测试时新增的人物（非模板数据）。
+
+## 版本管理（Git）
+
+项目已经初始化 Git 并提交过版本。`commit`（提交）是给当前全部源码拍一张快照，记录在项目根目录的 **`.git` 隐藏目录**里，不会生成一个叫“提交”的普通文件；在资源管理器里默认看不到 `.git`（需要打开「显示隐藏的项目」）。
+
+查看历史：
+
+```powershell
+git log --oneline          # 每次提交的一行摘要
+git status                 # 当前有哪些改动还没提交
+git diff                   # 未提交的具体改动
+```
+
+Android Studio 里：底部 `Git` 面板，或菜单 `View → Tool Windows → Git`；右键文件/目录也有 `Git → Show History`。
+
+不想用 Git：删除 `.git` 目录即可（不影响源码），但不建议——迭代时靠它回滚和对比最方便。人类可读的版本记录见 `CHANGELOG.md`。
 
 ## 快速开始
 
@@ -85,8 +105,10 @@ Android Studio：直接打开项目根目录，Sync 后运行 `app`。
 | 4 | 头像裁剪、完整图、角标图标、说明页 | `ui/person/`, `util/ImageStore.kt` | ✅ |
 | 5 | 时间点管理、滑块、R12 可见性 | `ui/timeline/`, `domain/VisibilityRules.kt` | ✅ |
 | 6 | zip 导入导出、三个模板 | `util/ImportExport.kt`, `util/TemplateSeeder.kt` | ✅ |
+| 7 第一批 | 拖动 1:1、选图健壮性、子选项分配、时间轴入口 | `graph/CameraState.kt`, `util/ImageStore.kt`, `domain/UnclassifiedRules.kt`, `ui/graph/GraphScreen.kt` | ✅ |
+| 7 第二批 | 点击流程、详情页合并、弹出层、按钮布局、泡泡物理、图谱分类 | — | ⏳ 待做 |
 
-具体测试覆盖：见 `app/src/test/java/com/diy/relgraph/domain/`（`UnclassifiedRulesTest`、`ColorRulesTest`、`FilterRulesTest`、`VisibilityRulesTest`、`FieldRulesTest`、`CascadeRulesTest`）。
+具体测试覆盖：见 `app/src/test/java/com/diy/relgraph/domain/`（`UnclassifiedRulesTest`、`ColorRulesTest`、`FilterRulesTest`、`VisibilityRulesTest`、`FieldRulesTest`、`CascadeRulesTest`），以及 `graph/CameraStateTest`、`util/ImageSamplingTest`。
 
 ## 项目结构
 
@@ -181,17 +203,18 @@ app/src/main/java/com/diy/relgraph/
 ## 测试与验收
 
 ```powershell
-.\scripts\test.ps1        # 44 个单元测试
+.\scripts\test.ps1        # 53 个单元测试
 .\scripts\build.ps1       # 打包 APK
 ```
 
 本机（Windows 11、JDK 17、Android SDK 34、Gradle 8.9）实测结果：
 
 - `:app:assembleDebug` → BUILD SUCCESSFUL，`app-debug.apk` 可解析出 `com.diy.relgraph` / `MainActivity` / minSdk 26 / targetSdk 34；
-- `:app:testDebugUnitTest` → 44 tests passed；
-- 已在 Pixel 6 / API 34 模拟器上实际安装运行，走通：新建空白与原神模板、打开画布、点选人物与人物卡、人物编辑与边缘色修改、字段管理、筛选、时间轴滑块、待处理清单、深色模式切换，全程无崩溃日志。
+- `:app:testDebugUnitTest` → 53 tests passed；
+- 模拟器走通：新建空白/原神模板、点选人物与人物卡、人物编辑与边缘色、字段管理、筛选、时间轴、待处理、深色模式；
+- 阶段 7 第一批专项验证：300px 拖动实测位移 297.4px（1:1）；12MP 相机 JPG、PNG、WebP 分别在头像/完整图/角标图标入口导入成功；Mond → Witch 子选项可分配且显示「Mond › Witch」、父选项筛选命中；空白图谱可直接添加 3 个时间点并拖动滑块。
 
-仍需真机/模拟器手动确认的部分：头像圆形裁剪、完整图、角标图标、导入导出（SAF 交互）。首次安装请对照 `docs/手动验收清单.md` 逐项验证（约 15 分钟）。
+仍需真机手动确认：HEIC（模拟器照片选择器不显示 HEIC 缩略图，代码走系统 `ImageDecoder`）、导入导出（SAF 交互）。首次安装请对照 `docs/手动验收清单.md` 逐项验证（约 15 分钟）。
 
 ## 范围外（按文档第 7 节）
 
@@ -199,6 +222,13 @@ app/src/main/java/com/diy/relgraph/
 
 ## 文档
 
-- `NOTES.md`：文档未规定处的取舍（逐条记录）
+- `关系图谱 App 开发说明（Android） (1).md`：v1.1 开发说明（阶段 7 两批任务）
+- `NOTES.md`：文档未规定处的取舍（逐条记录，含 v1.1 第一批）
+- `CHANGELOG.md`：人类可读的版本记录（v1.0 / v1.1 第一批）
 - `docs/手动验收清单.md`：真机/模拟器验收步骤
-- `docs/迭代路线.md`：v1.1+ 的候选需求、改动点与验收标准
+- `docs/迭代路线.md`：后续候选需求、改动点与验收标准
+
+## 下一步（阶段 7 第二批，待做）
+
+按 v1.1 文档第 7 节第 5–9 项，另开一次会话执行：
+点击流程改版（首次选中、再次点击弹居中展示页）、详情页合并（全屏、即时保存）、弹出层改版（移除 `ModalBottomSheet`）、按钮/布局（底部工具栏、可点击样式、48dp）、聚拢泡泡物理（4.4/4.5 + 单元测试）、图谱分类（`GraphCategory` + 分类标签栏）。

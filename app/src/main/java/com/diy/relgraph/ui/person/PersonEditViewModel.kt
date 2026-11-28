@@ -1,4 +1,4 @@
-﻿package com.diy.relgraph.ui.person
+package com.diy.relgraph.ui.person
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -132,11 +132,10 @@ class PersonEditViewModel(
 
     fun pickAvatar(uri: Uri) {
         viewModelScope.launch {
-            val bitmap = container.imageStore.decodeUri(uri)
-            if (bitmap == null) {
-                message = "图片读取失败"
-            } else {
-                cropSource = bitmap
+            when (val result = container.imageStore.decodeUri(uri)) {
+                is ImageStore.BitmapOutcome.Success -> cropSource = result.bitmap
+                is ImageStore.BitmapOutcome.Failure ->
+                    message = "头像读取失败：${result.reason}"
             }
         }
     }
@@ -158,8 +157,11 @@ class PersonEditViewModel(
 
     fun pickFullImage(uri: Uri) {
         viewModelScope.launch {
-            val path = container.imageStore.importFromUri(uri, ImageStore.Kind.FULL_IMAGE)
-            if (path == null) message = "图片读取失败" else fullImagePath = path
+            when (val result = container.imageStore.importFromUri(uri, ImageStore.Kind.FULL_IMAGE)) {
+                is ImageStore.PathOutcome.Success -> fullImagePath = result.path
+                is ImageStore.PathOutcome.Failure ->
+                    message = "完整图读取失败：${result.reason}"
+            }
         }
     }
 

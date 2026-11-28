@@ -1,4 +1,4 @@
-package com.diy.relgraph.ui.graph
+﻿package com.diy.relgraph.ui.graph
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -41,6 +41,7 @@ import com.diy.relgraph.graph.GraphCanvas
 import com.diy.relgraph.ui.components.RelChip
 import com.diy.relgraph.ui.components.RelEmptyState
 import com.diy.relgraph.ui.components.RelTopBar
+import com.diy.relgraph.ui.graph.AddTimelineButton
 import com.diy.relgraph.ui.localContainer
 import com.diy.relgraph.ui.theme.RelTheme
 import kotlinx.coroutines.delay
@@ -236,12 +237,16 @@ fun GraphScreen(
             }
         }
 
-        TimeSliderBar(
-            timePoints = data.timePoints,
-            index = viewModel.timeIndex,
-            onChange = viewModel::setTime,
-            onSettings = onTimeline,
-        )
+        if (data.timePoints.isEmpty()) {
+            AddTimelineButton(onClick = onTimeline)
+        } else {
+            TimeSliderBar(
+                timePoints = data.timePoints,
+                index = viewModel.timeIndex,
+                onChange = viewModel::setTime,
+                onSettings = onTimeline,
+            )
+        }
     }
 
     if (viewModel.showFilter) {

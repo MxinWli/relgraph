@@ -51,3 +51,12 @@
 - 人物首字颜色 → 用 WCAG 相对亮度判断；实测岩色 `#C9A04A` 亮度约 0.38，选深色字对比度更高（与“自动选择”一致）。
 - 单位：画布世界坐标以 dp 为单位，节点半径 26，力导向参数按此调校；相机负责 dp↔px。
 - 启动窗口底色与自适应图标背景被 Compose 覆盖之前就要生效 → 用 `res/values/colors.xml`（与 Theme 同值）供 XML 使用，Compose 内的界面颜色仍只来自 `ui/theme/Theme.kt`。
+
+## v1.1 阶段 7 第一批（第 1–4 项）
+
+- 第 1 项（拖动位移不一致）→ 根因是 `GraphCanvas` 用 `delta / camera.scale`，漏乘屏幕密度；现在所有 px↔世界换算只走 `CameraState.worldToScreen` / `screenToWorld`，拖动增量统一用新增的 `CameraState.worldDelta`（内部除以 `zoom = scale × density`）。新增 `CameraStateTest`：密度 2.0/2.75/3.0 × 缩放 0.5/1/2 × 多个 Δpx，误差 ≤1px；模拟器实测拖动 300px 节点移动 297.4px。
+- 第 2 项（选图失败）→ API 28 及以上改用 `ImageDecoder`（自动处理 EXIF，HEIC/HEIF 走系统解码），26–27 回退 `BitmapFactory` 并手动按 EXIF 旋转；先量尺寸再按 `inSampleSize` 解码；每次读取都重新 `openInputStream`；失败原因区分权限/文件不存在/内存不足/格式不支持，界面提示具体原因（例如「头像读取失败：无法解码图片（…）」）并写日志。相机 12MP JPG、PNG、WebP 在头像/完整图/角标图标入口均实测成功；HEIC 在这台模拟器的系统照片选择器里不显示缩略图、无法选中，属于选择器限制，代码路径使用系统 `ImageDecoder`。
+- 第 3 项（子选项无法分配）→ 领域层新增 `optionPath`（「蒙德 › 魔女会」）与 `isValidValue`（选项存在且属于该字段）；仓库写值前校验，子选项合法；人物卡/详情/编辑页显示层级路径。模拟器用 Mond → Witch 验证：可选中子选项、字段行显示「Mond › Witch」、图上出现子组圆圈、筛选父选项仍命中。
+- 第 4 项（新建图谱无法加时间轴）→ 没有时间点时画布底部显示「＋ 添加时间轴」；有时间点时滑块行右侧改为带文字的「时间轴」按钮；两者都进入时间轴设置页。实测空白图谱不经过其他页面即可添加 A/B/C 三个时间点并拖动滑块。
+- 本批新增 9 个单元测试（CameraState 4、ImageSampling 3、UnclassifiedRules 2），总数 53。
+- 阶段 7 第二批（第 5–9 项，界面改版/泡泡物理/图谱分类）按文档另开一次会话执行，本批未改动相关结构。

@@ -54,6 +54,10 @@ data class GraphData(
     fun selectedOption(personId: String, fieldId: String): FieldOption? =
         option(valueOf(personId, fieldId)?.optionId)
 
+    /** 选中值的展示文字；子选项显示「父 › 子」。 */
+    fun optionPath(optionId: String?): String =
+        UnclassifiedRules.optionPath(optionId, options)
+
     fun valuesOfPerson(personId: String): List<PersonFieldValue> =
         values.filter { it.personId == personId }
 

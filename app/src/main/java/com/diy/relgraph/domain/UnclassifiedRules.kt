@@ -123,6 +123,39 @@ object UnclassifiedRules {
         option.parentId == null && !option.isUnclassified
 
     /**
+     * 选中值用于展示时的层级路径，例如「蒙德 › 魔女会」。
+     * 父选项只有自己的名字；找不到选项时按未分类处理。
+     */
+    fun optionPath(
+        optionId: String?,
+        options: List<FieldOption>,
+        separator: String = " › ",
+    ): String {
+        val option = options.firstOrNull { it.id == optionId } ?: return "未分类"
+        val parent = option.parentId?.let { parentId ->
+            options.firstOrNull { it.id == parentId }
+        }
+        return if (parent != null) {
+            "${parent.name}$separator${option.name}"
+        } else {
+            option.name
+        }
+    }
+
+    /**
+     * 仓库层写入人物取值前的校验：选项必须存在，且属于该字段。
+     * 子选项属于其字段，是合法值（阶段 7 第 3 项）。
+     */
+    fun isValidValue(
+        fieldId: String,
+        optionId: String,
+        options: List<FieldOption>,
+    ): Boolean {
+        val option = options.firstOrNull { it.id == optionId } ?: return false
+        return option.fieldId == fieldId
+    }
+
+    /**
      * R4：删除选项的影响计划。
      * - 删除子选项：相关人物退回其父选项。
      * - 删除父选项：子选项一并删除，相关人物变为「未分类」。

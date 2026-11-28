@@ -75,6 +75,10 @@ class PersonRepository(
 
     suspend fun setFieldValue(personId: String, fieldId: String, optionId: String) =
         db.withTransaction {
+            val options = fieldDao.getOptions(fieldId)
+            if (!UnclassifiedRules.isValidValue(fieldId, optionId, options)) {
+                return@withTransaction
+            }
             personDao.deleteValue(personId, fieldId)
             personDao.insertValue(
                 PersonFieldValue(personId = personId, fieldId = fieldId, optionId = optionId),
