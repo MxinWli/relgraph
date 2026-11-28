@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.Icons
 
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -94,6 +97,7 @@ fun PersonDetailScreen(
     var showTimeDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showPersonPicker by remember { mutableStateOf(false) }
+    var showFullImage by remember { mutableStateOf(false) }
     var relationToDelete by remember { mutableStateOf<Relation?>(null) }
 
     val avatarPicker = rememberLauncherForActivityResult(
@@ -140,19 +144,53 @@ fun PersonDetailScreen(
             Column {
                 RelSectionLabel("完整图")
                 if (fullImageModel != null) {
-                    AsyncImage(
-                        model = fullImageModel,
-                        contentDescription = "完整图",
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(200.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                fullImagePicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            .background(colors.surfaceAlt)
+                            .pointerInput(Unit) {
+                                var total = 0f
+                                detectVerticalDragGestures(
+                                    onVerticalDrag = { change, dragAmount ->
+                                        total += dragAmount
+                                        change.consume()
+                                    },
+                                    onDragEnd = {
+                                        if (total < -40f) showFullImage = true
+                                        total = 0f
+                                    },
+                                    onDragCancel = { total = 0f },
                                 )
-                            },
-                        contentScale = ContentScale.Crop,
+                            }
+                            .clickable { showFullImage = true },
+                    ) {
+                        AsyncImage(
+                            model = fullImageModel,
+                            contentDescription = "完整图",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit,
+                        )
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(8.dp),
+                            color = colors.background.copy(alpha = 0.9f),
+                            shape = RoundedCornerShape(8.dp),
+                        ) {
+                            Text(
+                                text = "查看完整图",
+                                style = RelTheme.typography.labelSmall,
+                                color = colors.textPrimary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        text = "点击或上滑查看完整图，双指放大",
+                        style = RelTheme.typography.labelSmall,
+                        color = colors.textTertiary,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         RelSecondaryButton(
@@ -497,51 +535,23 @@ fun PersonDetailScreen(
     }
 
     if (showPersonPicker) {
-        var showPicker by remember { mutableStateOf(true) }
-        if (showPicker) {
-            RelDialog(onDismissRequest = {
-                showPicker = false
+        PersonPickerDialog(
+            data = data,
+            selfId = personId,
+            onSelect = { otherId ->
                 showPersonPicker = false
-            }) {
-                Text("连到哪个人物", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
-                Spacer(Modifier.height(12.dp))
-                val others = data.persons.filter { it.id != personId }
-                if (others.isEmpty()) {
-                    Text(
-                        text = "图谱里还没有其他人物。",
-                        style = RelTheme.typography.bodyMedium,
-                        color = colors.textSecondary,
-                    )
-                }
-                others.forEach { other ->
-                    RelClickableRow(
-                        onClick = {
-                            showPicker = false
-                            showPersonPicker = false
-                            onNewRelation(other.id)
-                        },
-                    ) {
-                        Text(
-                            text = other.name,
-                            style = RelTheme.typography.bodyMedium,
-                            color = colors.textPrimary,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
-                RelSecondaryButton(
-                    text = "关闭",
-                    onClick = {
-                        showPicker = false
-                        showPersonPicker = false
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
+                onNewRelation(otherId)
+            },
+            onDismiss = { showPersonPicker = false },
+        )
     }
 
+    if (showFullImage && fullImageModel != null) {
+        FullImageDialog(
+            model = fullImageModel,
+            onDismiss = { showFullImage = false },
+        )
+    }
     relationToDelete?.let { relation ->
         RelConfirmDialog(
             title = "删除连线",
