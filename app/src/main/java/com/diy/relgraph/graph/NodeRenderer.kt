@@ -41,11 +41,16 @@ object NodeRenderer {
             // 不透明混合色：父子圆重叠时不会叠加变深
             val fill = lerp(palette.background, palette.textPrimary, alpha)
             drawCircle(color = fill, radius = radius, center = center)
+            val dash = if (circle.group.level == 2) {
+                PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
+            } else {
+                null
+            }
             drawCircle(
                 color = palette.line,
                 radius = radius,
                 center = center,
-                style = Stroke(width = 1.dp.toPx()),
+                style = Stroke(width = 1.dp.toPx(), pathEffect = dash),
             )
         }
     }

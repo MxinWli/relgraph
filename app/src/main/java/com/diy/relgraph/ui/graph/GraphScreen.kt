@@ -1,5 +1,15 @@
 ﻿package com.diy.relgraph.ui.graph
 
+import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.pdf.PdfDocument
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,6 +17,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,8 +33,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import java.io.ByteArrayOutputStream
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.diy.relgraph.data.entity.Person
@@ -32,6 +49,7 @@ import com.diy.relgraph.graph.GraphMetrics
 import com.diy.relgraph.graph.GraphPalette
 import com.diy.relgraph.graph.GraphVisualsBuilder
 import com.diy.relgraph.ui.components.RelEmptyState
+import com.diy.relgraph.ui.components.RelIconButton
 import com.diy.relgraph.ui.components.RelTopBar
 import com.diy.relgraph.ui.localContainer
 import com.diy.relgraph.ui.theme.RelTheme
@@ -58,6 +76,72 @@ fun GraphScreen(
         factory = GraphViewModel.factory(container, graphId),
     )
     val data by viewModel.data.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var exportMenuOpen by remember { mutableStateOf(false) }
+    var pendingPng by remember { mutableStateOf<ByteArray?>(null) }
+    var pendingPdf by remember { mutableStateOf<ByteArray?>(null) }
+    var showSearch by remember { mutableStateOf(false) }
+
+    fun captureScreen(): Bitmap? {
+        val activity = context as? Activity ?: return null
+        val view = activity.window.decorView
+        if (view.width <= 0 || view.height <= 0) return null
+        return Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also {
+            view.draw(Canvas(it))
+        }
+    }
+
+    fun Bitmap.pngBytes(): ByteArray {
+        val out = ByteArrayOutputStream()
+        compress(Bitmap.CompressFormat.PNG, 100, out)
+        return out.toByteArray()
+    }
+
+    fun Bitmap.pdfBytes(): ByteArray {
+        val pdf = PdfDocument()
+        val pageWidth = 1240
+        val pageHeight = (height.toFloat() * pageWidth / width).toInt().coerceAtLeast(1)
+        val page = pdf.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create())
+        page.canvas.drawColor(android.graphics.Color.WHITE)
+        page.canvas.drawBitmap(
+            this,
+            null,
+            RectF(0f, 0f, pageWidth.toFloat(), pageHeight.toFloat()),
+            Paint(Paint.FILTER_BITMAP_FLAG),
+        )
+        pdf.finishPage(page)
+        val out = ByteArrayOutputStream()
+        pdf.writeTo(out)
+        pdf.close()
+        return out.toByteArray()
+    }
+
+    val pngSaver = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("image/png"),
+    ) { uri ->
+        val bytes = pendingPng
+        pendingPng = null
+        if (uri != null && bytes != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    ?: error("无法写入文件")
+            }.onSuccess { Toast.makeText(context, "图片已导出", Toast.LENGTH_SHORT).show() }
+                .onFailure { Toast.makeText(context, "导出失败：${it.message}", Toast.LENGTH_LONG).show() }
+        }
+    }
+    val pdfSaver = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/pdf"),
+    ) { uri ->
+        val bytes = pendingPdf
+        pendingPdf = null
+        if (uri != null && bytes != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    ?: error("无法写入文件")
+            }.onSuccess { Toast.makeText(context, "PDF 已导出", Toast.LENGTH_SHORT).show() }
+                .onFailure { Toast.makeText(context, "导出失败：${it.message}", Toast.LENGTH_LONG).show() }
+        }
+    }
     val colors = RelTheme.colors
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -77,7 +161,7 @@ fun GraphScreen(
         )
     }
 
-    val visuals = remember(data, viewModel.filter, viewModel.selectedPersonId, viewModel.timeIndex, palette) {
+    val visuals = remember(data, viewModel.filter, viewModel.selectedPersonId, viewModel.timeIndex, palette, viewModel.focusOnly) {
         GraphVisualsBuilder.build(
             data = data,
             filter = viewModel.filter,
@@ -85,6 +169,7 @@ fun GraphScreen(
             timeIndex = viewModel.timeIndex,
             palette = palette,
             imageStore = container.imageStore,
+            focusOnly = viewModel.focusOnly,
         )
     }
 
@@ -134,6 +219,33 @@ fun GraphScreen(
         didFit = true
     }
 
+    val displayStructure = remember(data, visuals.visiblePersonIds, viewModel.bubbleStructure, viewModel.focusOnly) {
+        if (viewModel.focusOnly) {
+            BubbleLayout.structure(
+                field = data.clusterField,
+                options = data.options,
+                persons = data.persons.filter { it.id in visuals.visiblePersonIds },
+                values = data.values,
+            )
+        } else {
+            viewModel.bubbleStructure
+        }
+    }
+
+    var isPlaying by remember { mutableStateOf(false) }
+    LaunchedEffect(isPlaying, data.timePoints.size) {
+        if (!isPlaying) return@LaunchedEffect
+        while (isPlaying) {
+            delay(1200)
+            val last = data.timePoints.lastIndex
+            if (viewModel.timeIndex >= last) {
+                isPlaying = false
+                break
+            }
+            viewModel.setTime(viewModel.timeIndex + 1)
+        }
+    }
+
     val pendingCount = data.pendingItems().size
     val connectFromPerson = data.person(viewModel.connectFromId)
     val selectedPerson = data.person(viewModel.selectedPersonId)
@@ -146,13 +258,77 @@ fun GraphScreen(
                 if (pendingCount > 0) {
                     PendingButton(count = pendingCount, onClick = onPending)
                 }
+                Box {
+                    RelIconButton(
+                        icon = Icons.Outlined.MoreVert,
+                        contentDescription = "更多",
+                        onClick = { exportMenuOpen = true },
+                    )
+                    DropdownMenu(
+                        expanded = exportMenuOpen,
+                        onDismissRequest = { exportMenuOpen = false },
+                        containerColor = colors.surface,
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("导出图片", color = colors.textPrimary) },
+                            onClick = {
+                                exportMenuOpen = false
+                                scope.launch {
+                                    delay(120)
+                                    val bitmap = captureScreen()
+                                    if (bitmap == null) {
+                                        Toast.makeText(context, "导出失败：无法截取画布", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        pendingPng = bitmap.pngBytes()
+                                        pngSaver.launch("关系图谱.png")
+                                    }
+                                }
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("查找人物", color = colors.textPrimary) },
+                            onClick = {
+                                exportMenuOpen = false
+                                showSearch = true
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (viewModel.focusOnly) "显示全部人物" else "只看邻居",
+                                    color = colors.textPrimary,
+                                )
+                            },
+                            onClick = {
+                                exportMenuOpen = false
+                                viewModel.toggleFocusOnly()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("导出 PDF", color = colors.textPrimary) },
+                            onClick = {
+                                exportMenuOpen = false
+                                scope.launch {
+                                    delay(120)
+                                    val bitmap = captureScreen()
+                                    if (bitmap == null) {
+                                        Toast.makeText(context, "导出失败：无法截取画布", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        pendingPdf = bitmap.pdfBytes()
+                                        pdfSaver.launch("关系图谱.pdf")
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
             },
         )
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             GraphCanvas(
                 visuals = visuals,
-                structure = viewModel.bubbleStructure,
+                structure = displayStructure,
                 camera = viewModel.camera,
                 layout = viewModel.layout,
                 selectedId = viewModel.selectedPersonId,
@@ -191,8 +367,21 @@ fun GraphScreen(
             TimeSliderBar(
                 timePoints = data.timePoints,
                 index = viewModel.timeIndex,
-                onChange = viewModel::setTime,
-                onSettings = onTimeline,
+                isPlaying = isPlaying,
+                onChange = {
+                    isPlaying = false
+                    viewModel.setTime(it)
+                },
+                onTogglePlay = {
+                    if (!isPlaying && viewModel.timeIndex >= data.timePoints.lastIndex) {
+                        viewModel.setTime(0)
+                    }
+                    isPlaying = !isPlaying
+                },
+                onSettings = {
+                    isPlaying = false
+                    onTimeline()
+                },
             )
         }
 
@@ -207,6 +396,17 @@ fun GraphScreen(
             onFields = onFields,
             onTimeline = onTimeline,
             filterActive = !viewModel.filter.isEmpty(),
+        )
+    }
+
+    if (showSearch) {
+        PersonSearchDialog(
+            persons = data.persons,
+            onSelect = { id ->
+                viewModel.select(id)
+                showSearch = false
+            },
+            onDismiss = { showSearch = false },
         )
     }
 

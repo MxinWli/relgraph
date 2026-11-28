@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
@@ -26,6 +28,10 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +54,7 @@ import com.diy.relgraph.ui.components.RelIconButton
 import com.diy.relgraph.ui.components.RelPrimaryButton
 import com.diy.relgraph.ui.components.RelSecondaryButton
 import com.diy.relgraph.ui.components.RelSectionLabel
+import com.diy.relgraph.ui.components.RelTextField
 import com.diy.relgraph.ui.components.RelTextButton
 import com.diy.relgraph.ui.theme.RelTheme
 import kotlin.math.roundToInt
@@ -100,7 +107,9 @@ fun AddTimelineButton(onClick: () -> Unit) {
 fun TimeSliderBar(
     timePoints: List<TimePoint>,
     index: Int,
+    isPlaying: Boolean,
     onChange: (Int) -> Unit,
+    onTogglePlay: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val colors = RelTheme.colors
@@ -118,6 +127,14 @@ fun TimeSliderBar(
                 color = colors.accent,
             )
             Spacer(Modifier.weight(1f))
+            RelIconButton(
+                icon = if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                contentDescription = if (isPlaying) "暂停播放" else "播放时间轴",
+                onClick = onTogglePlay,
+                modifier = Modifier.size(32.dp),
+                tint = colors.accent,
+            )
+            Spacer(Modifier.width(4.dp))
             Row(
                 modifier = Modifier
                     .height(32.dp)
@@ -374,4 +391,56 @@ fun UnclassifiedDot() {
             .clip(CircleShape)
             .background(Color(ColorRules.argb(ColorPalette.DEFAULT_GRAY))),
     )
+}
+
+/** 查找人物：输入名字过滤，点一行选中并关闭。 */
+@Composable
+fun PersonSearchDialog(
+    persons: List<Person>,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = RelTheme.colors
+    var query by remember { mutableStateOf("") }
+    val matched = persons
+        .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }
+        .sortedBy { it.name }
+
+    RelDialog(onDismissRequest = onDismiss) {
+        Text("查找人物", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
+        Spacer(Modifier.height(12.dp))
+        RelTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = "输入名字",
+        )
+        Spacer(Modifier.height(12.dp))
+        if (matched.isEmpty()) {
+            Text(
+                text = "没有匹配的人物",
+                style = RelTheme.typography.bodySmall,
+                color = colors.textTertiary,
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            matched.forEach { person ->
+                RelClickableRow(onClick = { onSelect(person.id) }) {
+                    Text(
+                        text = person.name,
+                        style = RelTheme.typography.bodyMedium,
+                        color = colors.textPrimary,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        RelSecondaryButton(
+            text = "关闭",
+            onClick = onDismiss,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }

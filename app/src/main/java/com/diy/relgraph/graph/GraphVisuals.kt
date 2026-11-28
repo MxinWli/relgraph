@@ -1,4 +1,4 @@
-package com.diy.relgraph.graph
+﻿package com.diy.relgraph.graph
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -70,6 +70,7 @@ object GraphVisualsBuilder {
         timeIndex: Int,
         palette: GraphPalette,
         imageStore: ImageStore,
+        focusOnly: Boolean = false,
     ): GraphVisuals {
         val hasTime = VisibilityRules.hasTimePoints(data.timePoints)
         val t = VisibilityRules.clampIndex(timeIndex, data.timePoints.size)
@@ -100,8 +101,14 @@ object GraphVisualsBuilder {
                 .toSet() + selectedId
         }
 
+        val displayedIds = if (focusOnly && selectedId != null) {
+            visibleIds.filter { it in connectedToSelection }.toSet()
+        } else {
+            visibleIds
+        }
+
         val nodes = data.persons
-            .filter { it.id in visibleIds }
+            .filter { it.id in displayedIds }
             .map { person ->
                 val ringHex = ColorRules.ringColor(person, edgeFieldId, data.options, data.values)
                 val ringColor = Color(ColorRules.argb(ringHex))
@@ -148,7 +155,12 @@ object GraphVisualsBuilder {
             }
         }
 
-        val edges = visibleRelations.map { relation ->
+        val shownRelations = if (focusOnly && selectedId != null) {
+            visibleRelations.filter { it.fromId in displayedIds && it.toId in displayedIds }
+        } else {
+            visibleRelations
+        }
+        val edges = shownRelations.map { relation ->
             val highlighted = selectedId != null &&
                 (relation.fromId == selectedId || relation.toId == selectedId)
             val customColor = relation.color
@@ -173,6 +185,6 @@ object GraphVisualsBuilder {
             )
         }
 
-        return GraphVisuals(nodes = nodes, edges = edges, visiblePersonIds = visibleIds)
+        return GraphVisuals(nodes = nodes, edges = edges, visiblePersonIds = displayedIds)
     }
 }

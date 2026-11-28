@@ -58,6 +58,10 @@ class GraphViewModel(
     var showFilter by mutableStateOf(false)
         private set
 
+    /** 只看选中人物的一跳邻居。 */
+    var focusOnly by mutableStateOf(false)
+        private set
+
     private var currentData: GraphData = GraphData()
     private var structure: BubbleStructure = BubbleStructure.EMPTY
 
@@ -164,8 +168,13 @@ class GraphViewModel(
         springs = buildSprings(currentData, personId)
     }
 
+    fun toggleFocusOnly() {
+        focusOnly = !focusOnly
+    }
+
     fun clearSelection() {
         selectedPersonId = null
+        focusOnly = false
         showPersonWindow = false
         layout.resetAlpha()
         springs = buildSprings(currentData, null)

@@ -3,6 +3,7 @@
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,12 +39,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,6 +55,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.diy.relgraph.data.dao.GraphSummary
 import com.diy.relgraph.data.dao.GraphTemplateInfo
 import com.diy.relgraph.data.entity.GraphCategory
+import com.diy.relgraph.data.repository.TemplatePreview
 import com.diy.relgraph.ui.components.RelChip
 import com.diy.relgraph.ui.components.RelClickableRow
 import com.diy.relgraph.ui.components.RelConfirmDialog
@@ -70,6 +74,9 @@ import com.diy.relgraph.ui.theme.RelTheme
 import com.diy.relgraph.util.TemplateSeeder
 import java.text.SimpleDateFormat
 import java.util.Date
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
 import java.util.Locale
 
 @Composable
@@ -82,6 +89,16 @@ fun GraphListScreen(onOpenGraph: (String) -> Unit) {
     val graphs by viewModel.summaries.collectAsStateWithLifecycle()
     val templates by viewModel.templates.collectAsStateWithLifecycle()
     val hiddenBuiltIns by viewModel.hiddenBuiltInTemplates.collectAsStateWithLifecycle()
+    val customPreviews = remember { mutableStateMapOf<String, TemplatePreview>() }
+    LaunchedEffect(templates) {
+        templates.forEach { info ->
+            if (customPreviews[info.id] == null) {
+                container.templateRepository.preview(info.id)?.let { preview ->
+                    customPreviews[info.id] = preview
+                }
+            }
+        }
+    }
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val colors = RelTheme.colors
 
@@ -216,6 +233,7 @@ fun GraphListScreen(onOpenGraph: (String) -> Unit) {
         CreateGraphDialog(
             categoryName = categories.firstOrNull { it.id == filter }?.name,
             customTemplates = templates,
+            customPreviews = customPreviews,
             hiddenBuiltIns = hiddenBuiltIns,
             sourceGraphs = graphs,
             onDismiss = { showCreate = false },
@@ -432,6 +450,7 @@ private sealed interface TemplateDeleteTarget {
 private fun CreateGraphDialog(
     categoryName: String?,
     customTemplates: List<GraphTemplateInfo>,
+    customPreviews: Map<String, TemplatePreview>,
     hiddenBuiltIns: Set<String>,
     sourceGraphs: List<GraphSummary>,
     onDismiss: () -> Unit,
@@ -446,6 +465,7 @@ private fun CreateGraphDialog(
     var choice by remember { mutableStateOf<TemplateChoice?>(null) }
     var showNewTemplate by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<TemplateDeleteTarget?>(null) }
+    var templateQuery by remember { mutableStateOf("") }
 
     val visibleBuiltIns = TemplateSeeder.Template.entries.filter { it.key !in hiddenBuiltIns }
     LaunchedEffect(hiddenBuiltIns, customTemplates) {
@@ -487,54 +507,49 @@ private fun CreateGraphDialog(
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             visibleBuiltIns.forEach { item ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    RelChip(
-                        text = item.label + if (item == TemplateSeeder.Template.BLANK) {
-                            ""
-                        } else {
-                            " · ${templatePersonCount(item)} 人物"
-                        },
-                        selected = choice == TemplateChoice.BuiltIn(item),
-                        onClick = { choice = TemplateChoice.BuiltIn(item) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    RelIconButton(
-                        icon = Icons.Outlined.DeleteOutline,
-                        contentDescription = "删除内置模板",
-                        onClick = { deleteTarget = TemplateDeleteTarget.BuiltIn(item) },
-                        tint = colors.danger,
-                    )
-                }
+                TemplateCard(
+                    name = item.label,
+                    subtitle = if (item == TemplateSeeder.Template.BLANK) {
+                        "内置 · 从空白开始"
+                    } else {
+                        "内置 · ${templatePersonCount(item)} 人物"
+                    },
+                    preview = builtInPreview(item),
+                    selected = choice == TemplateChoice.BuiltIn(item),
+                    onSelect = { choice = TemplateChoice.BuiltIn(item) },
+                    onDelete = { deleteTarget = TemplateDeleteTarget.BuiltIn(item) },
+                )
             }
         }
 
         if (customTemplates.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
             RelSectionLabel("我的模板")
+            RelTextField(
+                value = templateQuery,
+                onValueChange = { templateQuery = it },
+                placeholder = "搜索模板名称",
+            )
+            val shownCustom = customTemplates.filter {
+                templateQuery.isBlank() || it.name.contains(templateQuery, ignoreCase = true)
+            }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                customTemplates.forEach { template ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        RelChip(
-                            text = template.name,
-                            selected = choice == TemplateChoice.Custom(template),
-                            onClick = { choice = TemplateChoice.Custom(template) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        RelIconButton(
-                            icon = Icons.Outlined.DeleteOutline,
-                            contentDescription = "删除模板",
-                            onClick = { deleteTarget = TemplateDeleteTarget.Custom(template) },
-                            tint = colors.danger,
-                        )
-                    }
+                shownCustom.forEach { template ->
+                    TemplateCard(
+                        name = template.name,
+                        subtitle = previewSubtitle(customPreviews[template.id], prefix = "我的"),
+                        preview = customPreviews[template.id],
+                        selected = choice == TemplateChoice.Custom(template),
+                        onSelect = { choice = TemplateChoice.Custom(template) },
+                        onDelete = { deleteTarget = TemplateDeleteTarget.Custom(template) },
+                    )
+                }
+                if (shownCustom.isEmpty()) {
+                    Text(
+                        text = "没有匹配的模板",
+                        style = RelTheme.typography.labelSmall,
+                        color = colors.textTertiary,
+                    )
                 }
             }
         }
@@ -828,6 +843,128 @@ private fun CategoryManageDialog(
     }
 }
 
+private fun builtInPreview(template: TemplateSeeder.Template): TemplatePreview = when (template) {
+    TemplateSeeder.Template.BLANK -> TemplatePreview(0, 0, 0, 0)
+    TemplateSeeder.Template.GENSHIN -> TemplatePreview(11, 2, 12, 4)
+    TemplateSeeder.Template.NINE_SONS -> TemplatePreview(9, 2, 8, 4)
+}
+
+private fun previewSubtitle(preview: TemplatePreview?, prefix: String): String =
+    if (preview == null) {
+        "$prefix · 统计中…"
+    } else if (preview.personCount == 0) {
+        "$prefix · 空白"
+    } else {
+        "$prefix · ${preview.personCount} 人物 · ${preview.fieldCount} 字段"
+    }
+
+@Composable
+private fun TemplateCard(
+    name: String,
+    subtitle: String,
+    preview: TemplatePreview?,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val colors = RelTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) colors.surfaceAlt else colors.surface)
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) colors.accent else colors.line,
+                shape = RoundedCornerShape(12.dp),
+            )
+            .clickable(onClick = onSelect)
+            .padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TemplateThumb(preview)
+        Spacer(Modifier.padding(start = 12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = name,
+                style = RelTheme.typography.titleSmall,
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = subtitle,
+                style = RelTheme.typography.labelSmall,
+                color = colors.textTertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        RelIconButton(
+            icon = Icons.Outlined.DeleteOutline,
+            contentDescription = "删除模板",
+            onClick = onDelete,
+            tint = colors.danger,
+        )
+    }
+}
+
+@Composable
+private fun TemplateThumb(preview: TemplatePreview?) {
+    val colors = RelTheme.colors
+    Box(
+        modifier = Modifier
+            .size(64.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.surfaceAlt),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            preview == null -> Text("…", color = colors.textTertiary)
+            preview.personCount == 0 -> Text(
+                text = "空白",
+                style = RelTheme.typography.labelSmall,
+                color = colors.textTertiary,
+            )
+
+            else -> Canvas(Modifier.fillMaxSize().padding(8.dp)) {
+                val count = min(preview.personCount, 7)
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val radius = min(size.width, size.height) * 0.32f
+                val points = List(count) { index ->
+                    if (count == 1) {
+                        center
+                    } else {
+                        val angle = -Math.PI / 2 + 2 * Math.PI * index / count
+                        Offset(
+                            center.x + cos(angle).toFloat() * radius,
+                            center.y + sin(angle).toFloat() * radius,
+                        )
+                    }
+                }
+                val stroke = 1.dp.toPx()
+                if (points.size > 1) {
+                    points.forEachIndexed { index, point ->
+                        drawLine(
+                            color = colors.line,
+                            start = point,
+                            end = points[(index + 1) % points.size],
+                            strokeWidth = stroke,
+                        )
+                    }
+                }
+                points.forEachIndexed { index, point ->
+                    drawCircle(
+                        color = if (index == 0) colors.accent else colors.textSecondary,
+                        radius = 4.dp.toPx(),
+                        center = point,
+                    )
+                }
+            }
+        }
+    }
+}
 private fun templatePersonCount(template: TemplateSeeder.Template): Int = when (template) {
     TemplateSeeder.Template.BLANK -> 0
     TemplateSeeder.Template.GENSHIN -> 11
