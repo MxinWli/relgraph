@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -26,57 +27,74 @@ import kotlin.math.sqrt
  */
 object NodeRenderer {
 
-    fun DrawScope.drawClusters(
+    /** 只画泡泡底色和描边；标签最后单独画，避免被节点盖住。 */
+    fun DrawScope.drawClusterBodies(
         circles: List<BubbleCircle>,
         camera: CameraState,
         palette: GraphPalette,
-        textMeasurer: TextMeasurer,
     ) {
         circles.forEach { circle ->
             val center = camera.worldToScreen(circle.center)
             val radius = circle.radius * camera.zoom
             if (radius < 4f) return@forEach
-            val fillAlpha = if (circle.group.level == 1) 0.05f else 0.08f
-            drawCircle(
-                color = palette.textPrimary.copy(alpha = fillAlpha),
-                radius = radius,
-                center = center,
-            )
+            val alpha = if (circle.group.level == 1) 0.05f else 0.08f
+            // 不透明混合色：父子圆重叠时不会叠加变深
+            val fill = lerp(palette.background, palette.textPrimary, alpha)
+            drawCircle(color = fill, radius = radius, center = center)
             drawCircle(
                 color = palette.line,
                 radius = radius,
                 center = center,
                 style = Stroke(width = 1.dp.toPx()),
             )
+        }
+    }
+
+    fun DrawScope.drawClusterLabels(
+        circles: List<BubbleCircle>,
+        camera: CameraState,
+        palette: GraphPalette,
+        textMeasurer: TextMeasurer,
+    ) {
+        val placed = mutableListOf<Rect>()
+        circles.forEach { circle ->
+            val center = camera.worldToScreen(circle.center)
+            val radius = circle.radius * camera.zoom
+            if (radius < 4f) return@forEach
             val label = textMeasurer.measure(
                 AnnotatedString(circle.group.label),
                 style = TextStyle(fontSize = 12.sp, color = palette.textSecondary),
             )
             val paddingX = 6.dp.toPx()
             val paddingY = 2.dp.toPx()
-            val labelTopLeft = Offset(
-                center.x - label.size.width / 2f - paddingX,
-                center.y - radius - label.size.height - 4.dp.toPx() - paddingY,
+            val size = androidx.compose.ui.geometry.Size(
+                label.size.width + paddingX * 2f,
+                label.size.height + paddingY * 2f,
             )
+            fun rectAt(top: Float) = Rect(
+                offset = Offset(center.x - radius + 8.dp.toPx(), top),
+                size = size,
+            )
+            // 优先放在泡泡上沿内侧；和已画标签重叠时改放到泡泡下沿内侧
+            val topRect = rectAt(center.y - radius + 4.dp.toPx())
+            val rect = if (placed.any { it.overlaps(topRect) }) {
+                rectAt(center.y + radius - size.height - 4.dp.toPx())
+            } else {
+                topRect
+            }
+            placed += rect
             drawRoundRect(
-                color = palette.background.copy(alpha = 0.85f),
-                topLeft = labelTopLeft,
-                size = androidx.compose.ui.geometry.Size(
-                    label.size.width + paddingX * 2f,
-                    label.size.height + paddingY * 2f,
-                ),
+                color = palette.background,
+                topLeft = rect.topLeft,
+                size = rect.size,
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(
                     6.dp.toPx(),
                     6.dp.toPx(),
                 ),
             )
-            drawText(
-                label,
-                topLeft = labelTopLeft + Offset(paddingX, paddingY),
-            )
+            drawText(label, topLeft = rect.topLeft + Offset(paddingX, paddingY))
         }
     }
-
     fun DrawScope.drawEdge(
         edge: EdgeVisual,
         fromWorld: Offset,

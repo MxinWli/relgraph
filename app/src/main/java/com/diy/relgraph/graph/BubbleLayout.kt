@@ -1,4 +1,4 @@
-package com.diy.relgraph.graph
+﻿package com.diy.relgraph.graph
 
 import androidx.compose.ui.geometry.Offset
 import com.diy.relgraph.data.entity.Field
@@ -49,7 +49,7 @@ data class BubbleStructure(
     }
 }
 
-/** 某一帧里的一个气泡：圆心是成员实时重心，半径是成员到重心最大距离 + 38dp。 */
+/** 某一帧里的一个气泡：圆心是成员实时重心，半径由人数决定（见 4.5）。 */
 data class BubbleCircle(
     val group: BubbleGroup,
     val center: Offset,
@@ -64,7 +64,10 @@ data class BubbleCircle(
  */
 object BubbleLayout {
 
-    const val RADIUS_PADDING = ForceConstants.BUBBLE_RADIUS_PADDING
+    fun radiusFor(memberCount: Int): Float =
+        ForceConstants.BUBBLE_BASE_RADIUS +
+            ForceConstants.BUBBLE_RADIUS_PER_SQRT_MEMBER *
+            kotlin.math.sqrt(memberCount.coerceAtLeast(1).toFloat())
 
     fun structure(
         field: Field?,
@@ -161,25 +164,42 @@ object BubbleLayout {
         )
     }
 
-    /** 根据当前布局位置算气泡；父组在前、子组在后，便于先画父再画子。 */
+    /**
+     * 根据当前布局位置算气泡；父组在前、子组在后，便于先画父再画子。
+     * 半径只由成员数决定；父泡泡还会扩大到能完全包住最远的子泡泡。
+     */
     fun circles(
         structure: BubbleStructure,
         positions: Map<String, Offset>,
-    ): List<BubbleCircle> = structure.groups.mapNotNull { group ->
-        val points = group.memberIds.mapNotNull { positions[it] }
-        if (points.isEmpty()) return@mapNotNull null
-        val center = Offset(
-            points.sumOf { it.x.toDouble() }.toFloat() / points.size,
-            points.sumOf { it.y.toDouble() }.toFloat() / points.size,
-        )
-        var radius = 0f
-        points.forEach { point ->
-            radius = max(radius, (point - center).getDistance())
+    ): List<BubbleCircle> {
+        val base = structure.groups.mapNotNull { group ->
+            val points = group.memberIds.mapNotNull { positions[it] }
+            if (points.isEmpty()) return@mapNotNull null
+            val center = Offset(
+                points.sumOf { it.x.toDouble() }.toFloat() / points.size,
+                points.sumOf { it.y.toDouble() }.toFloat() / points.size,
+            )
+            BubbleCircle(
+                group = group,
+                center = center,
+                radius = radiusFor(group.memberIds.size),
+            )
         }
-        BubbleCircle(
-            group = group,
-            center = center,
-            radius = radius + RADIUS_PADDING,
-        )
-    }.sortedBy { it.group.level }
+        val parents = base.filter { it.group.level == 1 }
+        val children = base.filter { it.group.level == 2 }
+        val expandedParents = parents.map { parent ->
+            var radius = parent.radius
+            val gap = ForceConstants.BUBBLE_CHILD_GAP
+            children.forEach { child ->
+                if (child.group.parentKey == parent.group.key) {
+                    radius = max(
+                        radius,
+                        (child.center - parent.center).getDistance() + child.radius + gap,
+                    )
+                }
+            }
+            parent.copy(radius = radius)
+        }
+        return (expandedParents + children).sortedBy { it.group.level }
+    }
 }

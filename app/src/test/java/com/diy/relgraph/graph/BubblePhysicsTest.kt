@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 class BubblePhysicsTest {
 
@@ -36,7 +37,79 @@ class BubblePhysicsTest {
     )
 
     @Test
-    fun `同层泡泡推到目标距离，重叠不超过较小半径的百分之十五`() {
+    fun `泡泡半径只由人数决定`() {
+        assertEquals(72f, BubblePhysics.radiusFor(1), 0.01f)
+        assertEquals(30f + 42f * sqrt(2f), BubblePhysics.radiusFor(2), 0.01f)
+        assertEquals(30f + 42f * sqrt(4f), BubblePhysics.radiusFor(4), 0.01f)
+        assertEquals(30f + 42f * sqrt(9f), BubblePhysics.radiusFor(9), 0.01f)
+    }
+
+    @Test
+    fun `成员跑出泡泡会被拉回到半径内`() {
+        val structure = BubbleStructure(
+            groups = listOf(group("g", 1, members = listOf("a", "b"))),
+            memberParent = mapOf("a" to "g", "b" to "g"),
+            memberChild = mapOf("a" to null, "b" to null),
+        )
+        val positions = mutableMapOf(
+            "a" to Offset(0f, 0f),
+            "b" to Offset(200f, 0f),
+        )
+
+        BubblePhysics.containMembers(structure, positions)
+
+        val center = Offset(100f, 0f)
+        val distance = (positions.getValue("b") - center).getDistance()
+        // 圆心仍是两人重心；成员最大允许距离 = r - 节点半径
+        assertEquals(BubblePhysics.radiusFor(2) - 26f, distance, 0.1f)
+    }
+
+    @Test
+    fun `不属于该组的人会被推出泡泡边缘外`() {
+        val structure = BubbleStructure(
+            groups = listOf(group("g", 1, members = listOf("a", "b"))),
+            memberParent = mapOf("a" to "g", "b" to "g"),
+            memberChild = mapOf("a" to null, "b" to null),
+        )
+        val positions = mutableMapOf(
+            "a" to Offset(0f, 0f),
+            "b" to Offset(0f, 0f),
+            "outsider" to Offset(0f, 0f),
+        )
+
+        BubblePhysics.pushOutsiders(structure, positions)
+
+        val distance = positions.getValue("outsider").getDistance()
+        assertEquals(BubblePhysics.radiusFor(2) + 26f, distance, 0.1f)
+        assertEquals(0f, positions.getValue("a").x, 0.01f)
+    }
+
+    @Test
+    fun `只选父选项的成员被推出子泡泡，但仍留在父泡泡内`() {
+        val parent = group("parent", 1, members = listOf("p1", "p2"))
+        val child = group("child", 2, parentKey = "parent", members = listOf("p2"))
+        val structure = BubbleStructure(
+            groups = listOf(parent, child),
+            memberParent = mapOf("p1" to "parent", "p2" to "parent"),
+            memberChild = mapOf("p1" to null, "p2" to "child"),
+        )
+        val positions = mutableMapOf(
+            "p1" to Offset(0f, 0f),
+            "p2" to Offset(0f, 0f),
+        )
+
+        BubblePhysics.pushOutsiders(structure, positions)
+
+        val childDistance = positions.getValue("p1").getDistance()
+        assertEquals(BubblePhysics.radiusFor(1) + 26f, childDistance, 0.1f)
+        // 父泡泡半径要能容纳「子泡泡外沿 + 节点直径 + 12dp」
+        val parentCircle = BubbleLayout.circles(structure, positions)
+            .first { it.group.key == "parent" }
+        assertTrue(parentCircle.radius >= childDistance + 12f)
+    }
+
+    @Test
+    fun `同层泡泡目标距离为 rA 加 rB 减百分之十较小半径`() {
         val a = bubble("a", 1, null, listOf("a1", "a2"), Offset(0f, 0f), 100f)
         val b = bubble("b", 1, null, listOf("b1"), Offset(50f, 0f), 100f)
         val positions = mutableMapOf(
@@ -53,8 +126,7 @@ class BubblePhysicsTest {
         )
         val bCenter = positions.getValue("b1")
         val distance = (bCenter - aCenter).getDistance()
-        val target = 100f + 100f - 0.15f * 100f
-        assertEquals(target, distance, 0.5f)
+        assertEquals(190f, distance, 0.5f)
         assertTrue(distance >= 100f)
     }
 
@@ -73,8 +145,7 @@ class BubblePhysicsTest {
 
         val movedA = abs(positions.getValue("a1").x - 0f)
         val movedB = abs(positions.getValue("b1").x - 50f)
-        // 权重 1:3
-        assertEquals(movedB / movedA, 3f, 0.05f)
+        assertEquals(3f, movedB / movedA, 0.05f)
         assertTrue(movedB > movedA)
     }
 
@@ -90,7 +161,7 @@ class BubblePhysicsTest {
         BubblePhysics.resolveSameLevel(listOf(small, big), positions)
 
         val distance = (positions.getValue("b") - positions.getValue("s")).getDistance()
-        assertTrue("distance=$distance", distance >= 200f - 0.01f)
+        assertTrue("distance=$distance", distance >= 200f)
     }
 
     @Test
@@ -120,66 +191,25 @@ class BubblePhysicsTest {
         BubblePhysics.resolveSameLevel(listOf(a, b), positions)
 
         val distance = (positions.getValue("b1") - positions.getValue("a1")).getDistance()
-        assertEquals(60f + 60f - 0.15f * 60f, distance, 0.5f)
+        assertEquals(114f, distance, 0.5f)
     }
 
     @Test
-    fun `只选父选项的成员被推出子组泡泡，强度为 0_02`() {
-        val child = bubble("child", 2, "parent", listOf("childPerson"), Offset(0f, 0f), 50f)
+    fun `被拖动的节点不被约束或推出`() {
         val structure = BubbleStructure(
-            groups = listOf(child.group),
-            memberParent = mapOf("parentOnly" to "parent", "childPerson" to "parent"),
-            memberChild = mapOf("parentOnly" to null, "childPerson" to "child"),
+            groups = listOf(group("g", 1, members = listOf("a", "b"))),
+            memberParent = mapOf("a" to "g", "b" to "g"),
+            memberChild = mapOf("a" to null, "b" to null),
         )
         val positions = mutableMapOf(
-            "parentOnly" to Offset(10f, 0f),
-            "childPerson" to Offset(0f, 0f),
+            "a" to Offset(0f, 0f),
+            "b" to Offset(200f, 0f),
         )
+        val pinned = setOf("b")
 
-        BubblePhysics.pushParentOnlyOut(structure, listOf(child), positions)
+        BubblePhysics.containMembers(structure, positions, pinned)
+        BubblePhysics.pushOutsiders(structure, positions, setOf("a", "b"))
 
-        // (50 - 10) * 0.02 = 0.8
-        assertEquals(10.8f, positions.getValue("parentOnly").x, 0.001f)
-        assertEquals(0f, positions.getValue("childPerson").x, 0.001f)
-    }
-
-    @Test
-    fun `在子组外面或已固定时不被推动`() {
-        val child = bubble("child", 2, "parent", listOf("childPerson"), Offset(0f, 0f), 50f)
-        val structure = BubbleStructure(
-            groups = listOf(child.group),
-            memberParent = mapOf("outside" to "parent", "pinned" to "parent"),
-            memberChild = mapOf("outside" to null, "pinned" to null),
-        )
-        val positions = mutableMapOf(
-            "outside" to Offset(100f, 0f),
-            "pinned" to Offset(10f, 0f),
-        )
-
-        BubblePhysics.pushParentOnlyOut(
-            structure,
-            listOf(child),
-            positions,
-            pinned = setOf("pinned"),
-        )
-
-        assertEquals(100f, positions.getValue("outside").x, 0.001f)
-        assertEquals(10f, positions.getValue("pinned").x, 0.001f)
-    }
-
-    @Test
-    fun `被拖动的节点不参与泡泡碰撞位移`() {
-        val a = bubble("a", 1, null, listOf("a1", "a2"), Offset(0f, 0f), 100f)
-        val b = bubble("b", 1, null, listOf("b1"), Offset(50f, 0f), 100f)
-        val positions = mutableMapOf(
-            "a1" to Offset(0f, 0f),
-            "a2" to Offset(0f, 0f),
-            "b1" to Offset(50f, 0f),
-        )
-
-        BubblePhysics.resolveSameLevel(listOf(a, b), positions, pinned = setOf("a1"))
-
-        assertEquals(0f, positions.getValue("a1").x, 0.001f)
-        assertTrue(positions.getValue("a2").x != 0f)
+        assertEquals(200f, positions.getValue("b").x, 0.001f)
     }
 }

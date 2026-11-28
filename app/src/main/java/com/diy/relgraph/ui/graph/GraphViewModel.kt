@@ -110,11 +110,17 @@ class GraphViewModel(
         val hasTime = d.timePoints.isNotEmpty()
         val t = VisibilityRules.clampIndex(timeIndex, d.timePoints.size)
         return VisibilityRules.visibleRelations(d.relations, t, hasTime, d.persons).map { relation ->
+            // 用「子组优先」的组 id：父子之间、兄弟子组之间都算跨组
+            val fromGroup = structure.memberChild[relation.fromId]
+                ?: structure.memberParent[relation.fromId]
+            val toGroup = structure.memberChild[relation.toId]
+                ?: structure.memberParent[relation.toId]
             SpringEdge(
                 fromId = relation.fromId,
                 toId = relation.toId,
                 selected = selectedId != null &&
                     (relation.fromId == selectedId || relation.toId == selectedId),
+                crossGroup = fromGroup != null && toGroup != null && fromGroup != toGroup,
             )
         }
     }

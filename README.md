@@ -1,9 +1,10 @@
-﻿# 关系图谱（Android）· v1.1
+﻿# 关系图谱（Android）· v1.2
 
 个人使用、纯本地、单机的「通用关系图谱编辑器」。每张图谱由人物、连线、自定义字段组成，以力导向网状图展示；分类、颜色、聚拢方式全部由用户自定义。
 
 - v1.0：按开发说明完成阶段 0–6（全部功能）。
 - v1.1：按新版开发说明完成阶段 7 两批——第一批修四个 bug（拖动、选图、子选项、时间轴入口），第二批做体验改版（点击流程、详情页合并、弹出层、按钮布局、泡泡物理、图谱分类）。
+- v1.2：按开发说明 (2) 重做聚拢泡泡：半径只由人数决定、成员约束在泡泡内、外人推出、子泡泡包在父泡泡内、同层 10% 挤压、跨组连线减弱。
 
 - 技术栈：Kotlin + Jetpack Compose + Material 3，Room，Coroutines/Flow，MVVM，Navigation Compose，kotlinx.serialization，Coil
 - minSdk 26 / targetSdk 34 / AGP 8.5.2 / Gradle 8.9 / Kotlin 2.0.20 / KSP（Room）
@@ -16,8 +17,9 @@
 | 阶段 0–6 | 已实现（见下方验收对照） |
 | 阶段 7 第一批 | 第 1–4 项已完成并验证 |
 | 阶段 7 第二批 | 第 5–9 项已完成并验证 |
+| v1.2 聚拢泡泡 | 按 4.4/4.5 重做并验证 |
 | `:app:assembleDebug` | 通过，APK 约 17.9 MB（debug 含 Compose tooling） |
-| `:app:testDebugUnitTest` | 67 个 JVM 单元测试全部通过 |
+| `:app:testDebugUnitTest` | 71 个 JVM 单元测试全部通过 |
 | 业务规则 R1–R14 | 全部落在 `domain/` 纯函数，并有单元测试覆盖 |
 | 深色 / 浅色主题 | 均已实现，颜色只在 `ui/theme/Theme.kt` 定义 |
 | 运行时冒烟 | 已在 Pixel 6 / API 34 模拟器（1080×2400）安装运行并走通核心流程 |
@@ -103,7 +105,7 @@ Android Studio：直接打开项目根目录，Sync 后运行 `app`。
 ## 功能清单
 
 - **图谱列表**：新建（空白 / 原神示例 / 九子夺嫡示例）、重命名、删除、导出 zip、导入 zip。
-- **画布**：自绘力导向图；单指平移、双指缩放（0.3–3×）、拖节点松手保存、点击选中并居中、再次点击弹出人物浮窗、连线模式、底部时间滑块、四项文字工具栏、聚拢泡泡。
+- **画布**：自绘力导向图；单指平移、双指缩放（0.3–3×）、拖节点松手保存、点击选中并居中、再次点击弹出人物浮窗、连线模式、底部时间滑块、四项文字工具栏、容器式聚拢泡泡（半径按人数公式、成员约束、外人推出、父子嵌套）。
 - **字段体系**：两级选项树、字段拖动排序、未分类机制、选项颜色/角标图标、筛选、⚠ 与待处理清单、字段功能（边缘底色 / 聚拢 / 角标）及占用替换确认。
 - **人物**：名字、圆形裁剪头像、完整图、两级字段取值、个人字段、备注、出现时间、边缘色（来源提示 + 恢复默认）、连线列表、删除（级联清图片）。
 - **连线**：关系名（带已用名称提示）、A→B / A←B / 双向 / 无箭头、起止时间、颜色、虚线、备注、删除；同一对人物支持多条。
@@ -123,8 +125,9 @@ Android Studio：直接打开项目根目录，Sync 后运行 `app`。
 | 6 | zip 导入导出、三个模板 | `util/ImportExport.kt`, `util/TemplateSeeder.kt` | ✅ |
 | 7 第一批 | 拖动 1:1、选图健壮性、子选项分配、时间轴入口 | `graph/CameraState.kt`, `util/ImageStore.kt`, `domain/UnclassifiedRules.kt`, `ui/graph/GraphScreen.kt` | ✅ |
 | 7 第二批 | 点击流程、详情页合并、弹出层、按钮布局、泡泡物理、图谱分类 | `ui/graph/`, `ui/person/PersonDetail*`, `ui/components/Common.kt`, `graph/Bubble*`, `ui/list/` | ✅ |
+| v1.2 | 聚拢泡泡容器化：人数公式、成员约束、外人推出、父子嵌套、同层挤压 | `graph/BubbleLayout.kt`, `graph/BubblePhysics.kt`, `graph/ForceLayout.kt`, `graph/NodeRenderer.kt` | ✅ |
 
-具体测试覆盖：见 `app/src/test/java/com/diy/relgraph/domain/`（`UnclassifiedRulesTest`、`ColorRulesTest`、`FilterRulesTest`、`VisibilityRulesTest`、`FieldRulesTest`、`CascadeRulesTest`），以及 `graph/CameraStateTest`、`graph/BubbleLayoutTest`、`graph/BubblePhysicsTest`、`util/ImageSamplingTest`。
+具体测试覆盖：见 `app/src/test/java/com/diy/relgraph/domain/`（`UnclassifiedRulesTest`、`ColorRulesTest`、`FilterRulesTest`、`VisibilityRulesTest`、`FieldRulesTest`、`CascadeRulesTest`），以及 `graph/CameraStateTest`、`graph/BubbleLayoutTest`、`graph/BubblePhysicsTest`、`graph/ForceLayoutTest`、`util/ImageSamplingTest`。
 
 ## 项目结构
 
@@ -219,17 +222,18 @@ app/src/main/java/com/diy/relgraph/
 ## 测试与验收
 
 ```powershell
-.\scripts\test.ps1        # 67 个单元测试
+.\scripts\test.ps1        # 71 个单元测试
 .\scripts\build.ps1       # 打包 APK
 ```
 
 本机（Windows 11、JDK 17、Android SDK 34、Gradle 8.9）实测结果：
 
 - `:app:assembleDebug` → BUILD SUCCESSFUL，`app-debug.apk` 可解析出 `com.diy.relgraph` / `MainActivity` / minSdk 26 / targetSdk 34；
-- `:app:testDebugUnitTest` → 67 tests passed；
+- `:app:testDebugUnitTest` → 71 tests passed；
 - 模拟器走通：新建空白/原神模板、点选人物与浮窗、合并后的详情页、字段管理、筛选、时间轴、待处理、深色模式；
 - 阶段 7 第一批专项验证：300px 拖动实测位移 297.4px（1:1）；12MP 相机 JPG、PNG、WebP 分别在头像/完整图/角标图标入口导入成功；Mond → Witch 子选项可分配且显示「Mond › Witch」、父选项筛选命中；空白图谱可直接添加 3 个时间点并拖动滑块。
 - 阶段 7 第二批专项验证：首次点击选中/居中、第二次点击弹出浮窗；浮窗关系人物可选中并居中；详情页改名即时生效、无保存按钮；筛选/选项/分类管理均为居中弹窗；画布顶部仅返回/名称/⚠、底部四项文字工具栏；Mond 父泡泡内出现 Witch 子泡泡，只选 Mond 的新人物被推到子泡泡外；分类新建/移动/筛选/删除后图谱回到未分类；旧数据库升级到 v2 后图谱正常。
+- v1.2 专项验证：原神模板上四个国家泡泡互不包含、成员都在各自泡泡内、标签不被节点盖住；ImgTest 上 Mond 父泡泡包住 Witch 子泡泡，只选 Mond 的新人物留在父泡泡、子泡泡外；拖动成员时同组其他成员跟随、泡泡整体移动；空闲 CPU 0%。
 
 仍需真机手动确认：HEIC（模拟器照片选择器不显示 HEIC 缩略图，代码走系统 `ImageDecoder`）、导入导出（SAF 交互）。首次安装请对照 `docs/手动验收清单.md` 逐项验证（约 20 分钟）。
 
@@ -240,7 +244,8 @@ app/src/main/java/com/diy/relgraph/
 ## 文档
 
 - `关系图谱 App 开发说明（Android） (1).md`：v1.1 开发说明（阶段 7 两批任务）
-- `NOTES.md`：文档未规定处的取舍（逐条记录，含 v1.1 两批）
+- `关系图谱 App 开发说明（Android） (2).md`：v1.2 聚拢泡泡规则（4.4/4.5）
+- `NOTES.md`：文档未规定处的取舍（逐条记录，含 v1.1 两批与 v1.2 泡泡）
 - `CHANGELOG.md`：人类可读的版本记录（v1.0 / v1.1）
 - `docs/手动验收清单.md`：真机/模拟器验收步骤
 - `docs/迭代路线.md`：后续候选需求、改动点与验收标准

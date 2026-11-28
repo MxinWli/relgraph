@@ -1,4 +1,4 @@
-package com.diy.relgraph.graph
+﻿package com.diy.relgraph.graph
 
 /** 力导向参数（开发说明 4.4），初始值集中在这里便于整体调参。 */
 object ForceConstants {
@@ -16,9 +16,11 @@ object ForceConstants {
     const val CHILD_CENTROID_STRENGTH = 0.04f
     const val PARENT_CENTROID_FOR_CHILD = 0.02f
     const val ANCHOR_STRENGTH = 0.004f
-    const val PARENT_ONLY_PUSH = 0.02f
-    const val BUBBLE_RADIUS_PADDING = 38f
-    const val BUBBLE_OVERLAP_RATIO = 0.15f
+    const val BUBBLE_BASE_RADIUS = 30f
+    const val BUBBLE_RADIUS_PER_SQRT_MEMBER = 42f
+    const val BUBBLE_CHILD_GAP = 12f
+    const val BUBBLE_OVERLAP_RATIO = 0.1f
+    const val CROSS_GROUP_SPRING_FACTOR = 0.3f
 
     const val DAMPING = 0.78f
     const val ALPHA_DECAY = 0.994f

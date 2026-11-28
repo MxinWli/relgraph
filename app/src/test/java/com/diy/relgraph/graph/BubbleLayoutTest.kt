@@ -1,8 +1,9 @@
-package com.diy.relgraph.graph
+﻿package com.diy.relgraph.graph
 
 import androidx.compose.ui.geometry.Offset
 import com.diy.relgraph.domain.Fixtures
 import org.junit.Assert.assertEquals
+import kotlin.math.sqrt
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -62,7 +63,7 @@ class BubbleLayoutTest {
     }
 
     @Test
-    fun `气泡圆心是成员重心，半径是最大距离加 38`() {
+    fun `气泡圆心是成员重心，半径由人数决定，父圆包住子圆`() {
         val structure = BubbleLayout.structure(field, options, persons, values)
         val positions = mapOf(
             "p1" to Offset(0f, 0f),
@@ -74,11 +75,22 @@ class BubbleLayoutTest {
         val li = circles.first { it.group.key == "c_li" && it.group.level == 1 }
         assertEquals(50f, li.center.x, 0.01f)
         assertEquals(0f, li.center.y, 0.01f)
-        assertEquals(50f + 38f, li.radius, 0.01f)
+        // 父圆半径取「公式值」和「子圆外沿 + 12dp」中较大者
+        assertEquals(50f + 72f + 12f, li.radius, 0.01f)
 
         val port = circles.first { it.group.key == "c_li_port" }
         assertEquals(100f, port.center.x, 0.01f)
-        assertEquals(38f, port.radius, 0.01f)
+        assertEquals(72f, port.radius, 0.01f)
+
+        val onlyMember = circles.first { it.group.key == "c_un" }
+        assertEquals(72f, onlyMember.radius, 0.01f)
+    }
+
+    @Test
+    fun `半径公式是 30 加 42 乘根号人数`() {
+        assertEquals(72f, BubbleLayout.radiusFor(1), 0.01f)
+        assertEquals(114f, BubbleLayout.radiusFor(4), 0.01f)
+        assertEquals(156f, BubbleLayout.radiusFor(9), 0.01f)
     }
 
     @Test

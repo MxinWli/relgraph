@@ -26,6 +26,8 @@ data class SpringEdge(
     val fromId: String,
     val toId: String,
     val selected: Boolean = false,
+    /** 跨聚拢组的连线，弹簧强度乘 0.3，避免把不同组硬拽到一起。 */
+    val crossGroup: Boolean = false,
 )
 
 /**
@@ -43,6 +45,10 @@ class ForceLayout {
     /** 供 Canvas 在绘制阶段读取，用来触发重绘而不触发整页重组。 */
     var frame by mutableIntStateOf(0)
         private set
+
+    private var framesSinceReset = 0
+    private var stillFrames = 0
+    private val previousPositions = HashMap<String, Offset>()
 
     fun node(id: String): ForceNode? = nodes[id]
 
@@ -65,6 +71,9 @@ class ForceLayout {
 
     fun resetAlpha() {
         alpha = 1f
+        framesSinceReset = 0
+        stillFrames = 0
+        previousPositions.clear()
         frame++
     }
 
@@ -139,7 +148,8 @@ class ForceLayout {
             } else {
                 ForceConstants.SPRING_STRENGTH
             }
-            val force = (dist - target) * strength * alpha * dt
+            val groupFactor = if (edge.crossGroup) ForceConstants.CROSS_GROUP_SPRING_FACTOR else 1f
+            val force = (dist - target) * strength * groupFactor * alpha * dt
             val fx = dx / dist * force
             val fy = dy / dist * force
             a.vx += fx
@@ -203,9 +213,28 @@ class ForceLayout {
             node.y += node.vy * dt
         }
 
-        // 5. 碰撞消解：保证 26dp 的节点圆不重叠，名字和头像才看得清。
+        // 5. 成员约束入泡泡、外人推出、泡泡挤压（4.5）
+        if (structure.groups.isNotEmpty()) {
+            val positions = HashMap<String, Offset>(list.size * 2)
+            list.forEach { positions[it.id] = it.position }
+            val pinnedIds = list.filter { it.pinned }.map { it.id }.toSet()
+
+            BubblePhysics.containMembers(structure, positions, pinnedIds)
+            BubblePhysics.pushOutsiders(structure, positions, pinnedIds)
+            val circles = BubbleLayout.circles(structure, positions)
+            BubblePhysics.resolveSameLevel(circles, positions, pinnedIds)
+
+            list.forEach { node ->
+                positions[node.id]?.let { position ->
+                    node.x = position.x
+                    node.y = position.y
+                }
+            }
+        }
+        // 6. 节点碰撞消解（最后执行）：保证 26dp 的节点圆不重叠，名字和头像才看得清。
         //    （文档只给了力参数，没有规定碰撞；这里用最轻的位置修正实现。）
-        val minDistance = GraphMetrics.NODE_RADIUS * 2f + 24f
+        // 比「刚好不重叠」多留 44dp：聚拢泡泡里的人名才不会叠在一起
+        val minDistance = GraphMetrics.NODE_RADIUS * 2f + 44f
         for (i in list.indices) {
             val a = list[i]
             for (j in i + 1 until list.size) {
@@ -241,29 +270,16 @@ class ForceLayout {
             }
         }
 
-        // 6. 泡泡碰撞消解（4.5）：节点碰撞之后执行，被拖动的节点保持钉住
-        if (structure.groups.isNotEmpty()) {
-            val positions = HashMap<String, Offset>(list.size * 2)
-            list.forEach { positions[it.id] = it.position }
-            val pinnedIds = list.filter { it.pinned }.map { it.id }.toSet()
-            val circles = BubbleLayout.circles(structure, positions)
-            BubblePhysics.resolveSameLevel(circles, positions, pinnedIds)
-            BubblePhysics.pushParentOnlyOut(structure, circles, positions, pinnedIds)
-            var bubbleMoved = false
-            list.forEach { node ->
-                positions[node.id]?.let { position ->
-                    if (abs(position.x - node.x) > 0.01f || abs(position.y - node.y) > 0.01f) {
-                        bubbleMoved = true
-                    }
-                    node.x = position.x
-                    node.y = position.y
-                }
+        // 用「位置是否还在变」判断静止；硬约束下速度可能一直不为 0
+        var movement = 0f
+        list.forEach { node ->
+            previousPositions[node.id]?.let { previous ->
+                movement += abs(node.x - previous.x) + abs(node.y - previous.y)
             }
-            // 泡泡还在互相挤压时保持一定温度，避免在约束没收敛前就停止刷新
-            if (bubbleMoved) {
-                alpha = max(alpha, ForceConstants.MIN_ALPHA + 0.08f)
-            }
+            previousPositions[node.id] = node.position
         }
+        if (movement < 0.2f) stillFrames++ else stillFrames = 0
+        framesSinceReset++
 
         alpha = max(alpha * ForceConstants.ALPHA_DECAY, ForceConstants.MIN_ALPHA)
         frame++
@@ -285,11 +301,11 @@ class ForceLayout {
 
     /** 是否还在明显运动，用于决定是否需要持续刷新。 */
     fun isSettled(): Boolean {
-        if (nodes.isEmpty()) return true
-        if (alpha > ForceConstants.MIN_ALPHA + 0.002f) return false
-        return nodes.values.all { node ->
-            square(node.vx) + square(node.vy) < 0.01f
-        }
+        if (nodes.size < 2) return true
+        // 位置连续 45 帧没变就认为视觉上静止；硬约束下速度可能永远不为 0。
+        // 如果泡泡约束一直互相拉扯，3 秒后也强制停，避免空转耗电。
+        if (stillFrames >= 45) return true
+        return framesSinceReset > 180
     }
 
     fun movingNodeCount(): Int = nodes.values.count { it.pinned || it.vx != 0f || it.vy != 0f }

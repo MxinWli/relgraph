@@ -161,10 +161,14 @@ fun GraphCanvas(
             val positionMap = HashMap<String, Offset>(layout.size() * 2)
             layout.nodes().forEach { node -> positionMap[node.id] = node.position }
 
-            if (structure.groups.isNotEmpty()) {
-                val clusters = BubbleLayout.circles(structure, positionMap)
+            val clusters = if (structure.groups.isNotEmpty()) {
+                BubbleLayout.circles(structure, positionMap)
+            } else {
+                emptyList()
+            }
+            if (clusters.isNotEmpty()) {
                 with(NodeRenderer) {
-                    drawClusters(clusters, camera, palette, textMeasurer)
+                    drawClusterBodies(clusters, camera, palette)
                 }
             }
 
@@ -214,6 +218,13 @@ fun GraphCanvas(
                             textMeasurer = textMeasurer,
                         )
                     }
+                }
+            }
+
+            // 组标签最后画，挂在泡泡上沿，不会被节点或节点名盖住
+            if (clusters.isNotEmpty()) {
+                with(NodeRenderer) {
+                    drawClusterLabels(clusters, camera, palette, textMeasurer)
                 }
             }
         }
