@@ -35,6 +35,8 @@ class GraphListViewModel(
         .observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val hiddenBuiltInTemplates: StateFlow<Set<String>> = container.templateSettings.hidden
+
     val categories: StateFlow<List<GraphCategory>> = container.graphRepository
         .observeCategories()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -91,6 +93,16 @@ class GraphListViewModel(
                 .onFailure { message = "保存模板失败：${it.message}" }
             busy = false
         }
+    }
+
+    fun deleteBuiltInTemplate(template: TemplateSeeder.Template) {
+        container.templateSettings.hide(template.key)
+        message = "已删除内置模板「${template.label}」，可在模板列表恢复"
+    }
+
+    fun restoreBuiltInTemplates() {
+        container.templateSettings.restoreAll()
+        message = "已恢复内置模板"
     }
 
     fun deleteTemplate(templateId: String) {

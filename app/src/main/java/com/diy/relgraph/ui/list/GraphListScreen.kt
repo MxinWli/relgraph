@@ -81,6 +81,7 @@ fun GraphListScreen(onOpenGraph: (String) -> Unit) {
     )
     val graphs by viewModel.summaries.collectAsStateWithLifecycle()
     val templates by viewModel.templates.collectAsStateWithLifecycle()
+    val hiddenBuiltIns by viewModel.hiddenBuiltInTemplates.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val colors = RelTheme.colors
 
@@ -215,6 +216,7 @@ fun GraphListScreen(onOpenGraph: (String) -> Unit) {
         CreateGraphDialog(
             categoryName = categories.firstOrNull { it.id == filter }?.name,
             customTemplates = templates,
+            hiddenBuiltIns = hiddenBuiltIns,
             sourceGraphs = graphs,
             onDismiss = { showCreate = false },
             onCreate = { name, choice ->
@@ -226,6 +228,8 @@ fun GraphListScreen(onOpenGraph: (String) -> Unit) {
             },
             onCreateTemplate = viewModel::createTemplate,
             onDeleteTemplate = viewModel::deleteTemplate,
+            onDeleteBuiltIn = viewModel::deleteBuiltInTemplate,
+            onRestoreBuiltIns = viewModel::restoreBuiltInTemplates,
         )
     }
 
@@ -419,23 +423,43 @@ private sealed interface TemplateChoice {
     data class Custom(val template: GraphTemplateInfo) : TemplateChoice
 }
 
+private sealed interface TemplateDeleteTarget {
+    data class BuiltIn(val template: TemplateSeeder.Template) : TemplateDeleteTarget
+    data class Custom(val template: GraphTemplateInfo) : TemplateDeleteTarget
+}
+
 @Composable
 private fun CreateGraphDialog(
     categoryName: String?,
     customTemplates: List<GraphTemplateInfo>,
+    hiddenBuiltIns: Set<String>,
     sourceGraphs: List<GraphSummary>,
     onDismiss: () -> Unit,
     onCreate: (name: String, choice: TemplateChoice) -> Unit,
     onCreateTemplate: (name: String, sourceGraphId: String) -> Unit,
     onDeleteTemplate: (templateId: String) -> Unit,
+    onDeleteBuiltIn: (TemplateSeeder.Template) -> Unit,
+    onRestoreBuiltIns: () -> Unit,
 ) {
     val colors = RelTheme.colors
     var name by remember { mutableStateOf("") }
-    var choice by remember {
-        mutableStateOf<TemplateChoice>(TemplateChoice.BuiltIn(TemplateSeeder.Template.BLANK))
-    }
+    var choice by remember { mutableStateOf<TemplateChoice?>(null) }
     var showNewTemplate by remember { mutableStateOf(false) }
-    var deleteTarget by remember { mutableStateOf<GraphTemplateInfo?>(null) }
+    var deleteTarget by remember { mutableStateOf<TemplateDeleteTarget?>(null) }
+
+    val visibleBuiltIns = TemplateSeeder.Template.entries.filter { it.key !in hiddenBuiltIns }
+    LaunchedEffect(hiddenBuiltIns, customTemplates) {
+        val current = choice
+        val stillVisible = when (current) {
+            is TemplateChoice.BuiltIn -> current.template.key !in hiddenBuiltIns
+            is TemplateChoice.Custom -> customTemplates.any { it.id == current.template.id }
+            null -> false
+        }
+        if (!stillVisible) {
+            choice = visibleBuiltIns.firstOrNull()?.let { TemplateChoice.BuiltIn(it) }
+                ?: customTemplates.firstOrNull()?.let { TemplateChoice.Custom(it) }
+        }
+    }
 
     RelDialog(onDismissRequest = onDismiss) {
         Text("新建图谱", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
@@ -454,18 +478,37 @@ private fun CreateGraphDialog(
         )
         Spacer(Modifier.height(16.dp))
         RelSectionLabel("选择模板")
+        if (visibleBuiltIns.isEmpty()) {
+            Text(
+                text = "内置模板已全部删除，可点下方「恢复内置模板」。",
+                style = RelTheme.typography.labelSmall,
+                color = colors.textTertiary,
+            )
+        }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TemplateSeeder.Template.entries.forEach { item ->
-                RelChip(
-                    text = item.label + if (item == TemplateSeeder.Template.BLANK) {
-                        ""
-                    } else {
-                        " · ${templatePersonCount(item)} 人物"
-                    },
-                    selected = choice == TemplateChoice.BuiltIn(item),
-                    onClick = { choice = TemplateChoice.BuiltIn(item) },
+            visibleBuiltIns.forEach { item ->
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    RelChip(
+                        text = item.label + if (item == TemplateSeeder.Template.BLANK) {
+                            ""
+                        } else {
+                            " · ${templatePersonCount(item)} 人物"
+                        },
+                        selected = choice == TemplateChoice.BuiltIn(item),
+                        onClick = { choice = TemplateChoice.BuiltIn(item) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    RelIconButton(
+                        icon = Icons.Outlined.DeleteOutline,
+                        contentDescription = "删除内置模板",
+                        onClick = { deleteTarget = TemplateDeleteTarget.BuiltIn(item) },
+                        tint = colors.danger,
+                    )
+                }
             }
         }
 
@@ -488,7 +531,7 @@ private fun CreateGraphDialog(
                         RelIconButton(
                             icon = Icons.Outlined.DeleteOutline,
                             contentDescription = "删除模板",
-                            onClick = { deleteTarget = template },
+                            onClick = { deleteTarget = TemplateDeleteTarget.Custom(template) },
                             tint = colors.danger,
                         )
                     }
@@ -502,6 +545,14 @@ private fun CreateGraphDialog(
             onClick = { showNewTemplate = true },
             modifier = Modifier.fillMaxWidth(),
         )
+        if (hiddenBuiltIns.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            RelSecondaryButton(
+                text = "恢复内置模板",
+                onClick = onRestoreBuiltIns,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
 
         Spacer(Modifier.height(24.dp))
         Text(
@@ -510,10 +561,12 @@ private fun CreateGraphDialog(
             color = colors.textTertiary,
         )
         Spacer(Modifier.height(8.dp))
+        val selectedChoice = choice
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             RelPrimaryButton(
                 text = "创建",
-                onClick = { onCreate(name, choice) },
+                enabled = selectedChoice != null,
+                onClick = { selectedChoice?.let { onCreate(name, it) } },
             )
         }
     }
@@ -530,16 +583,27 @@ private fun CreateGraphDialog(
     }
 
     deleteTarget?.let { target ->
+        val targetName = when (target) {
+            is TemplateDeleteTarget.BuiltIn -> target.template.label
+            is TemplateDeleteTarget.Custom -> target.template.name
+        }
+        val message = when (target) {
+            is TemplateDeleteTarget.BuiltIn ->
+                "「$targetName」会从模板列表移除，不影响已经创建的图谱；之后可点「恢复内置模板」。"
+            is TemplateDeleteTarget.Custom ->
+                "删除「$targetName」后不可恢复；用它创建的图谱不受影响。"
+        }
         RelConfirmDialog(
             title = "删除模板",
-            message = "删除「${target.name}」后不可恢复；用它创建的图谱不受影响。",
+            message = message,
             confirmText = "删除",
             danger = true,
             onConfirm = {
-                onDeleteTemplate(target.id)
-                if (choice == TemplateChoice.Custom(target)) {
-                    choice = TemplateChoice.BuiltIn(TemplateSeeder.Template.BLANK)
+                when (target) {
+                    is TemplateDeleteTarget.BuiltIn -> onDeleteBuiltIn(target.template)
+                    is TemplateDeleteTarget.Custom -> onDeleteTemplate(target.template.id)
                 }
+                choice = null
                 deleteTarget = null
             },
             onDismiss = { deleteTarget = null },

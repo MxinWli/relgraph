@@ -23,10 +23,10 @@ class TemplateSeeder(
     private val timelineRepository: TimelineRepository,
 ) {
 
-    enum class Template(val label: String, val defaultName: String) {
-        BLANK("空白", "未命名图谱"),
-        GENSHIN("原神示例", "原神角色关系"),
-        NINE_SONS("九子夺嫡示例", "九子夺嫡"),
+    enum class Template(val key: String, val label: String, val defaultName: String) {
+        BLANK("blank", "空白", "未命名图谱"),
+        GENSHIN("genshin", "原神示例", "原神角色关系"),
+        NINE_SONS("nine_sons", "九子夺嫡示例", "九子夺嫡"),
     }
 
     private data class OptionSpec(

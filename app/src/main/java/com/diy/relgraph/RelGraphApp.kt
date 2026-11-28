@@ -14,6 +14,7 @@ import com.diy.relgraph.util.ImageStore
 import com.diy.relgraph.util.ImportExport
 import com.diy.relgraph.util.RecentColorsStore
 import com.diy.relgraph.util.TemplateSeeder
+import com.diy.relgraph.util.TemplateSettingsStore
 
 /**
  * 极简依赖容器：单 module、单机应用，不引入 DI 框架。
@@ -23,6 +24,7 @@ class AppContainer(context: Context) {
     val database: AppDatabase = AppDatabase.build(context)
     val imageStore: ImageStore = ImageStore(context)
     val recentColors: RecentColorsStore = RecentColorsStore(context)
+    val templateSettings: TemplateSettingsStore = TemplateSettingsStore(context)
     val graphDataLoader: GraphDataLoader = GraphDataLoader(database)
     val graphRepository: GraphRepository = GraphRepository(database, imageStore)
     val timelineRepository: TimelineRepository = TimelineRepository(database)
