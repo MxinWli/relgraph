@@ -3,8 +3,10 @@
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,12 +18,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.MoreVert
@@ -30,7 +33,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,18 +42,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.diy.relgraph.data.dao.GraphSummary
+import com.diy.relgraph.data.entity.GraphCategory
 import com.diy.relgraph.ui.components.RelChip
+import com.diy.relgraph.ui.components.RelClickableRow
 import com.diy.relgraph.ui.components.RelConfirmDialog
 import com.diy.relgraph.ui.components.RelDangerButton
+import com.diy.relgraph.ui.components.RelDialog
 import com.diy.relgraph.ui.components.RelEmptyState
+import com.diy.relgraph.ui.components.RelIconButton
 import com.diy.relgraph.ui.components.RelPrimaryButton
 import com.diy.relgraph.ui.components.RelScreen
+import com.diy.relgraph.ui.components.RelSecondaryButton
 import com.diy.relgraph.ui.components.RelSectionLabel
 import com.diy.relgraph.ui.components.RelTextButton
 import com.diy.relgraph.ui.components.RelTextField
@@ -70,12 +78,24 @@ fun GraphListScreen(onOpenGraph: (String) -> Unit) {
         factory = GraphListViewModel.factory(container, context.applicationContext),
     )
     val graphs by viewModel.summaries.collectAsStateWithLifecycle()
+    val categories by viewModel.categories.collectAsStateWithLifecycle()
     val colors = RelTheme.colors
 
     var showCreate by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<GraphSummary?>(null) }
     var deleteTarget by remember { mutableStateOf<GraphSummary?>(null) }
+    var moveTarget by remember { mutableStateOf<GraphSummary?>(null) }
     var exportTarget by remember { mutableStateOf<GraphSummary?>(null) }
+    var showCategoryManage by remember { mutableStateOf(false) }
+
+    LaunchedEffect(categories, viewModel.selectedFilter) {
+        val current = viewModel.selectedFilter
+        if (current != null && current != GraphListViewModel.UNCLASSIFIED &&
+            categories.none { it.id == current }
+        ) {
+            viewModel.selectFilter(null)
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip"),
@@ -97,16 +117,25 @@ fun GraphListScreen(onOpenGraph: (String) -> Unit) {
         }
     }
 
+    val filter = viewModel.selectedFilter
+    val filtered = graphs.filter { graph ->
+        when (filter) {
+            null -> true
+            GraphListViewModel.UNCLASSIFIED -> graph.categoryId == null
+            else -> graph.categoryId == filter
+        }
+    }
+
     RelScreen(
         title = "关系图谱",
         actions = {
-            IconButton(onClick = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }) {
-                Icon(
-                    imageVector = Icons.Outlined.CloudUpload,
-                    contentDescription = "导入",
-                    tint = colors.textSecondary,
-                )
-            }
+            RelIconButton(
+                icon = Icons.Outlined.CloudUpload,
+                contentDescription = "导入",
+                onClick = {
+                    importLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+                },
+            )
         },
     ) { innerPadding ->
         Box(
@@ -114,61 +143,74 @@ fun GraphListScreen(onOpenGraph: (String) -> Unit) {
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            if (graphs.isEmpty()) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    RelEmptyState(
-                        title = "还没有图谱",
-                        hint = "点右下角「＋」新建一张，或从右上角导入已有图谱",
-                    )
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(graphs, key = { it.id }) { graph ->
-                        GraphCard(
-                            graph = graph,
-                            onOpen = { onOpenGraph(graph.id) },
-                            onRename = { renameTarget = graph },
-                            onExport = {
-                                exportTarget = graph
-                                exportLauncher.launch("${graph.name}.zip")
-                            },
-                            onDelete = { deleteTarget = graph },
+        Column(modifier = Modifier.fillMaxSize()) {
+            CategoryTabs(
+                categories = categories,
+                selected = filter,
+                onSelect = viewModel::selectFilter,
+                onManage = { showCategoryManage = true },
+            )
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (filtered.isEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        RelEmptyState(
+                            title = if (graphs.isEmpty()) "还没有图谱" else "这个分类下还没有图谱",
+                            hint = "点右下角「＋」新建一张，或从右上角导入已有图谱",
                         )
                     }
-                    item { Spacer(Modifier.height(96.dp)) }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(filtered, key = { it.id }) { graph ->
+                            GraphCard(
+                                graph = graph,
+                                categoryName = categories.firstOrNull { it.id == graph.categoryId }?.name,
+                                onOpen = { onOpenGraph(graph.id) },
+                                onRename = { renameTarget = graph },
+                                onMove = { moveTarget = graph },
+                                onExport = {
+                                    exportTarget = graph
+                                    exportLauncher.launch("${graph.name}.zip")
+                                },
+                                onDelete = { deleteTarget = graph },
+                            )
+                        }
+                        item { Spacer(Modifier.height(96.dp)) }
+                    }
                 }
             }
+        }
 
-            FloatingActionButton(
-                onClick = { showCreate = true },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(24.dp),
-                containerColor = colors.accent,
-                contentColor = colors.onAccent,
-                shape = CircleShape,
-                elevation = androidx.compose.material3.FloatingActionButtonDefaults.elevation(
-                    defaultElevation = 0.dp,
-                    pressedElevation = 0.dp,
-                    focusedElevation = 0.dp,
-                    hoveredElevation = 0.dp,
-                ),
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = "新建图谱")
-            }
+        FloatingActionButton(
+            onClick = { showCreate = true },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(24.dp),
+            containerColor = colors.accent,
+            contentColor = colors.onAccent,
+            shape = CircleShape,
+            elevation = androidx.compose.material3.FloatingActionButtonDefaults.elevation(
+                defaultElevation = 0.dp,
+                pressedElevation = 0.dp,
+                focusedElevation = 0.dp,
+                hoveredElevation = 0.dp,
+            ),
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = "新建图谱")
+        }
         }
     }
 
     if (showCreate) {
         CreateGraphDialog(
+            categoryName = categories.firstOrNull { it.id == filter }?.name,
             onDismiss = { showCreate = false },
             onConfirm = { name, template ->
                 viewModel.create(name, template)
@@ -179,31 +221,20 @@ fun GraphListScreen(onOpenGraph: (String) -> Unit) {
 
     renameTarget?.let { target ->
         var name by remember(target.id) { mutableStateOf(target.name) }
-        androidx.compose.ui.window.Dialog(onDismissRequest = { renameTarget = null }) {
-            Surface(
-                color = colors.surface,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, colors.line),
-            ) {
-                Column(Modifier.padding(24.dp)) {
-                    Text("重命名图谱", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
-                    Spacer(Modifier.height(16.dp))
-                    RelTextField(value = name, onValueChange = { name = it }, placeholder = "图谱名称")
-                    Spacer(Modifier.height(24.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Spacer(Modifier.weight(1f))
-                        RelTextButton(text = "取消", onClick = { renameTarget = null })
-                        RelPrimaryButton(
-                            text = "保存",
-                            enabled = name.isNotBlank(),
-                            onClick = {
-                                viewModel.rename(target.id, name)
-                                renameTarget = null
-                            },
-                        )
-                    }
-                }
-            }
+        RelDialog(onDismissRequest = { renameTarget = null }) {
+            Text("重命名图谱", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
+            Spacer(Modifier.height(16.dp))
+            RelTextField(value = name, onValueChange = { name = it }, placeholder = "图谱名称")
+            Spacer(Modifier.height(24.dp))
+            RelPrimaryButton(
+                text = "保存",
+                enabled = name.isNotBlank(),
+                onClick = {
+                    viewModel.rename(target.id, name)
+                    renameTarget = null
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 
@@ -220,13 +251,73 @@ fun GraphListScreen(onOpenGraph: (String) -> Unit) {
             onDismiss = { deleteTarget = null },
         )
     }
+
+    moveTarget?.let { target ->
+        MoveCategoryDialog(
+            categories = categories,
+            currentCategoryId = target.categoryId,
+            onSelect = { categoryId ->
+                viewModel.moveToCategory(target.id, categoryId)
+                moveTarget = null
+            },
+            onDismiss = { moveTarget = null },
+        )
+    }
+
+    if (showCategoryManage) {
+        CategoryManageDialog(
+            categories = categories,
+            onCreate = viewModel::createCategory,
+            onRename = viewModel::renameCategory,
+            onDelete = viewModel::deleteCategory,
+            onDismiss = { showCategoryManage = false },
+        )
+    }
+}
+
+@Composable
+private fun CategoryTabs(
+    categories: List<GraphCategory>,
+    selected: String?,
+    onSelect: (String?) -> Unit,
+    onManage: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RelChip(
+            text = "全部",
+            selected = selected == null,
+            onClick = { onSelect(null) },
+        )
+        categories.forEach { category ->
+            RelChip(
+                text = category.name,
+                selected = selected == category.id,
+                onClick = { onSelect(category.id) },
+            )
+        }
+        RelChip(
+            text = "未分类",
+            selected = selected == GraphListViewModel.UNCLASSIFIED,
+            onClick = { onSelect(GraphListViewModel.UNCLASSIFIED) },
+        )
+        RelChip(text = "管理", onClick = onManage)
+    }
 }
 
 @Composable
 private fun GraphCard(
     graph: GraphSummary,
+    categoryName: String?,
     onOpen: () -> Unit,
     onRename: () -> Unit,
+    onMove: () -> Unit,
     onExport: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -235,68 +326,79 @@ private fun GraphCard(
     val date = remember(graph.createdAt) {
         SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(graph.createdAt))
     }
-    Surface(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpen),
-        shape = RoundedCornerShape(12.dp),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.line),
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.line, RoundedCornerShape(12.dp))
+            .clickable(onClick = onOpen)
+            .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = graph.name,
-                    style = RelTheme.typography.titleMedium,
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = graph.name,
+                style = RelTheme.typography.titleMedium,
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = buildString {
+                    append("${graph.personCount} 个人物 · $date")
+                    if (categoryName != null) append(" · $categoryName")
+                },
+                style = RelTheme.typography.bodySmall,
+                color = colors.textTertiary,
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = colors.textTertiary,
+            modifier = Modifier.size(18.dp),
+        )
+        Box {
+            RelIconButton(
+                icon = Icons.Outlined.MoreVert,
+                contentDescription = "更多",
+                onClick = { menuOpen = true },
+            )
+            DropdownMenu(
+                expanded = menuOpen,
+                onDismissRequest = { menuOpen = false },
+                containerColor = colors.surface,
+            ) {
+                DropdownMenuItem(
+                    text = { Text("重命名", color = colors.textPrimary) },
+                    onClick = {
+                        menuOpen = false
+                        onRename()
+                    },
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "${graph.personCount} 个人物 · $date",
-                    style = RelTheme.typography.bodySmall,
-                    color = colors.textTertiary,
+                DropdownMenuItem(
+                    text = { Text("移到分类", color = colors.textPrimary) },
+                    onClick = {
+                        menuOpen = false
+                        onMove()
+                    },
                 )
-            }
-            Box {
-                IconButton(onClick = { menuOpen = true }) {
-                    Icon(
-                        imageVector = Icons.Outlined.MoreVert,
-                        contentDescription = "更多",
-                        tint = colors.textSecondary,
-                    )
-                }
-                DropdownMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { menuOpen = false },
-                    containerColor = colors.surface,
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("重命名", color = colors.textPrimary) },
-                        onClick = {
-                            menuOpen = false
-                            onRename()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("导出", color = colors.textPrimary) },
-                        onClick = {
-                            menuOpen = false
-                            onExport()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("删除", color = colors.danger) },
-                        onClick = {
-                            menuOpen = false
-                            onDelete()
-                        },
-                    )
-                }
+                DropdownMenuItem(
+                    text = { Text("导出", color = colors.textPrimary) },
+                    onClick = {
+                        menuOpen = false
+                        onExport()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("删除", color = colors.danger) },
+                    onClick = {
+                        menuOpen = false
+                        onDelete()
+                    },
+                )
             }
         }
     }
@@ -304,54 +406,203 @@ private fun GraphCard(
 
 @Composable
 private fun CreateGraphDialog(
+    categoryName: String?,
     onDismiss: () -> Unit,
     onConfirm: (name: String, template: TemplateSeeder.Template) -> Unit,
 ) {
     val colors = RelTheme.colors
     var name by remember { mutableStateOf("") }
     var template by remember { mutableStateOf(TemplateSeeder.Template.BLANK) }
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            color = colors.surface,
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, colors.line),
-        ) {
-            Column(Modifier.padding(24.dp)) {
-                Text("新建图谱", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
-                Spacer(Modifier.height(16.dp))
-                RelTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    placeholder = template.defaultName,
+    RelDialog(onDismissRequest = onDismiss) {
+        Text("新建图谱", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
+        if (categoryName != null) {
+            Text(
+                text = "将放入分类「$categoryName」",
+                style = RelTheme.typography.labelSmall,
+                color = colors.textTertiary,
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        RelTextField(
+            value = name,
+            onValueChange = { name = it },
+            placeholder = template.defaultName,
+        )
+        Spacer(Modifier.height(16.dp))
+        RelSectionLabel("从模板开始")
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TemplateSeeder.Template.entries.forEach { item ->
+                RelChip(
+                    text = item.label + if (item == TemplateSeeder.Template.BLANK) {
+                        ""
+                    } else {
+                        " · ${templatePersonCount(item)} 人物"
+                    },
+                    selected = template == item,
+                    onClick = { template = item },
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(16.dp))
-                RelSectionLabel("从模板开始")
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TemplateSeeder.Template.entries.forEach { item ->
-                        RelChip(
-                            text = item.label + if (item == TemplateSeeder.Template.BLANK) "" else " · ${templatePersonCount(item)} 人物",
-                            selected = template == item,
-                            onClick = { template = item },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            RelPrimaryButton(
+                text = "创建",
+                onClick = { onConfirm(name.ifBlank { template.defaultName }, template) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun MoveCategoryDialog(
+    categories: List<GraphCategory>,
+    currentCategoryId: String?,
+    onSelect: (String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = RelTheme.colors
+    RelDialog(onDismissRequest = onDismiss) {
+        Text("移到分类", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
+        Spacer(Modifier.height(16.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            RelClickableRow(onClick = { onSelect(null) }) {
+                Text(
+                    text = "未分类",
+                    style = RelTheme.typography.bodyMedium,
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                if (currentCategoryId == null) {
+                    Text("当前", style = RelTheme.typography.labelSmall, color = colors.textTertiary)
                 }
-                Spacer(Modifier.height(24.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Spacer(Modifier.weight(1f))
-                    RelTextButton(text = "取消", onClick = onDismiss)
-                    RelPrimaryButton(
-                        text = "创建",
-                        onClick = {
-                            onConfirm(
-                                name.ifBlank { template.defaultName },
-                                template,
-                            )
-                        },
+            }
+            categories.forEach { category ->
+                RelClickableRow(onClick = { onSelect(category.id) }) {
+                    Text(
+                        text = category.name,
+                        style = RelTheme.typography.bodyMedium,
+                        color = colors.textPrimary,
+                        modifier = Modifier.weight(1f),
                     )
+                    if (currentCategoryId == category.id) {
+                        Text("当前", style = RelTheme.typography.labelSmall, color = colors.textTertiary)
+                    }
                 }
             }
         }
+        Spacer(Modifier.height(16.dp))
+        RelSecondaryButton(text = "关闭", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun CategoryManageDialog(
+    categories: List<GraphCategory>,
+    onCreate: (String) -> Unit,
+    onRename: (String, String) -> Unit,
+    onDelete: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = RelTheme.colors
+    var newName by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf<GraphCategory?>(null) }
+    var editName by remember { mutableStateOf("") }
+    var deleteTarget by remember { mutableStateOf<GraphCategory?>(null) }
+
+    RelDialog(onDismissRequest = onDismiss) {
+        Text("分类管理", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
+        Spacer(Modifier.height(8.dp))
+
+        deleteTarget?.let { target ->
+            Text(
+                text = "删除「${target.name}」后，其中的图谱会回到「未分类」。",
+                style = RelTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(Modifier.weight(1f))
+                RelSecondaryButton(text = "取消", onClick = { deleteTarget = null })
+                RelDangerButton(
+                    text = "删除",
+                    onClick = {
+                        onDelete(target.id)
+                        deleteTarget = null
+                    },
+                )
+            }
+            return@RelDialog
+        }
+
+        if (categories.isEmpty()) {
+            Text(
+                text = "还没有分类。建好后可以在列表顶部切换。",
+                style = RelTheme.typography.bodySmall,
+                color = colors.textTertiary,
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            categories.forEach { category ->
+                if (editing?.id == category.id) {
+                    RelTextField(value = editName, onValueChange = { editName = it }, placeholder = "分类名称")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Spacer(Modifier.weight(1f))
+                        RelTextButton(text = "取消", onClick = { editing = null })
+                        RelPrimaryButton(
+                            text = "保存",
+                            enabled = editName.isNotBlank(),
+                            onClick = {
+                                onRename(category.id, editName)
+                                editing = null
+                            },
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.surfaceAlt)
+                            .padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = category.name,
+                            style = RelTheme.typography.bodyMedium,
+                            color = colors.textPrimary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        RelChip(
+                            text = "重命名",
+                            onClick = {
+                                editing = category
+                                editName = category.name
+                            },
+                        )
+                        RelChip(text = "删除", onClick = { deleteTarget = category })
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        RelSectionLabel("新建分类")
+        RelTextField(value = newName, onValueChange = { newName = it }, placeholder = "分类名称")
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.weight(1f))
+            RelPrimaryButton(
+                text = "新建分类",
+                enabled = newName.isNotBlank(),
+                onClick = {
+                    onCreate(newName)
+                    newName = ""
+                },
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        RelSecondaryButton(text = "关闭", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
     }
 }
 

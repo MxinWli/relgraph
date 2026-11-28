@@ -3,57 +3,49 @@
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountTree
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.FilterAlt
-import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.diy.relgraph.data.entity.Person
+import androidx.compose.ui.unit.Density
+import com.diy.relgraph.graph.BubbleLayout
+import com.diy.relgraph.graph.ForceLayout
+import com.diy.relgraph.graph.CameraState
+import com.diy.relgraph.graph.GraphCanvas
 import com.diy.relgraph.graph.GraphMetrics
 import com.diy.relgraph.graph.GraphPalette
 import com.diy.relgraph.graph.GraphVisualsBuilder
-import com.diy.relgraph.graph.GraphCanvas
-import com.diy.relgraph.ui.components.RelChip
 import com.diy.relgraph.ui.components.RelEmptyState
 import com.diy.relgraph.ui.components.RelTopBar
-import com.diy.relgraph.ui.graph.AddTimelineButton
 import com.diy.relgraph.ui.localContainer
 import com.diy.relgraph.ui.theme.RelTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlin.math.max
+import kotlin.math.min
 
 @Composable
 fun GraphScreen(
     graphId: String,
     onBack: () -> Unit,
-    onAddPerson: () -> Unit,
     onEditPerson: (String) -> Unit,
     onNewRelation: (fromId: String, toId: String) -> Unit,
     onFields: () -> Unit,
@@ -68,6 +60,7 @@ fun GraphScreen(
     val data by viewModel.data.collectAsStateWithLifecycle()
     val colors = RelTheme.colors
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
 
     val palette = remember(colors) {
         GraphPalette(
@@ -95,6 +88,11 @@ fun GraphScreen(
         )
     }
 
+    // 相机需要知道屏幕密度：世界坐标是 dp，绘制与手势都在 px
+    LaunchedEffect(density) {
+        viewModel.camera.updateDensity(density.density)
+    }
+
     // 力导向帧循环：静止时等待温度重置信号，避免空转
     LaunchedEffect(viewModel) {
         var last = 0L
@@ -115,11 +113,6 @@ fun GraphScreen(
         }
     }
 
-    // 相机需要知道屏幕密度：世界坐标是 dp，绘制与手势都在 px
-    LaunchedEffect(density) {
-        viewModel.camera.updateDensity(density.density)
-    }
-
     // 选中后把镜头平移到该节点，缩放不小于 1
     LaunchedEffect(viewModel.selectedPersonId) {
         val id = viewModel.selectedPersonId ?: return@LaunchedEffect
@@ -134,11 +127,10 @@ fun GraphScreen(
         snapshotFlow { viewModel.camera.viewportSize.width }.first { it > 0f }
         viewModel.camera.updateDensity(density.density)
         while (viewModel.layout.bounds() == null) delay(16)
-        viewModel.camera.fitBounds(
-            bounds = viewModel.layout.bounds(),
-            paddingPx = with(density) { 40.dp.toPx() },
-            nodeRadius = GraphMetrics.NODE_RADIUS,
-        )
+        fitBubbles(viewModel, viewModel.camera, density)
+        // 力导向会继续移动节点；等它基本稳定后再适配一次，避免进入图谱时气泡在屏幕外
+        delay(1200)
+        fitBubbles(viewModel, viewModel.camera, density)
         didFit = true
     }
 
@@ -152,51 +144,7 @@ fun GraphScreen(
             onBack = onBack,
             actions = {
                 if (pendingCount > 0) {
-                    RelChip(
-                        text = "$pendingCount 个待处理",
-                        onClick = onPending,
-                        modifier = Modifier.padding(end = 4.dp),
-                        leading = {
-                            Icon(
-                                imageVector = Icons.Outlined.WarningAmber,
-                                contentDescription = null,
-                                tint = colors.warning,
-                                modifier = Modifier.size(12.dp),
-                            )
-                        },
-                    )
-                }
-                Box {
-                    IconButton(onClick = viewModel::openFilter) {
-                        Icon(
-                            imageVector = Icons.Outlined.FilterAlt,
-                            contentDescription = "筛选",
-                            tint = if (viewModel.filter.isEmpty()) colors.textSecondary else colors.accent,
-                        )
-                    }
-                    if (!viewModel.filter.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .offset(x = (-8).dp, y = 8.dp)
-                                .size(6.dp)
-                                .background(colors.accent, CircleShape),
-                        )
-                    }
-                }
-                IconButton(onClick = onFields) {
-                    Icon(
-                        imageVector = Icons.Outlined.AccountTree,
-                        contentDescription = "字段管理",
-                        tint = colors.textSecondary,
-                    )
-                }
-                IconButton(onClick = onAddPerson) {
-                    Icon(
-                        imageVector = Icons.Outlined.Add,
-                        contentDescription = "新增人物",
-                        tint = colors.accent,
-                    )
+                    PendingButton(count = pendingCount, onClick = onPending)
                 }
             },
         )
@@ -204,7 +152,7 @@ fun GraphScreen(
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             GraphCanvas(
                 visuals = visuals,
-                data = data,
+                structure = viewModel.bubbleStructure,
                 camera = viewModel.camera,
                 layout = viewModel.layout,
                 selectedId = viewModel.selectedPersonId,
@@ -231,7 +179,7 @@ fun GraphScreen(
                 Box(modifier = Modifier.align(Alignment.Center)) {
                     RelEmptyState(
                         title = "这张图谱还没有人物",
-                        hint = "点右上角「＋」添加第一个人物",
+                        hint = "点下方「人物」添加第一个人物",
                     )
                 }
             }
@@ -247,10 +195,23 @@ fun GraphScreen(
                 onSettings = onTimeline,
             )
         }
+
+        GraphToolbar(
+            onAddPerson = {
+                scope.launch {
+                    val id = container.personRepository.create(graphId, "新人物")
+                    onEditPerson(id)
+                }
+            },
+            onFilter = viewModel::openFilter,
+            onFields = onFields,
+            onTimeline = onTimeline,
+            filterActive = !viewModel.filter.isEmpty(),
+        )
     }
 
     if (viewModel.showFilter) {
-        FilterSheet(
+        FilterDialog(
             data = data,
             filter = viewModel.filter,
             onToggle = viewModel::toggleFilterOption,
@@ -259,33 +220,49 @@ fun GraphScreen(
         )
     }
 
-    if (viewModel.showPersonCard && selectedPerson != null) {
-        PersonCardSheet(
+    if (viewModel.showPersonWindow && selectedPerson != null) {
+        PersonDisplayDialog(
             data = data,
             person = selectedPerson,
             avatarModel = avatarModel(selectedPerson, container),
-            onDismiss = viewModel::closeCard,
-            onEdit = { onEditPerson(selectedPerson.id) },
-            onDetail = viewModel::openDetail,
+            onDismiss = viewModel::closePersonWindow,
             onAddRelation = { viewModel.startConnect(selectedPerson.id) },
+            onDetail = {
+                viewModel.closePersonWindow()
+                onEditPerson(selectedPerson.id)
+            },
             onOpenPerson = { otherId -> viewModel.select(otherId) },
         )
     }
 
-    if (viewModel.showDetail && selectedPerson != null) {
-        PersonDetailSheet(
-            data = data,
-            person = selectedPerson,
-            avatarModel = avatarModel(selectedPerson, container),
-            fullImageModel = selectedPerson.fullImagePath?.let { path ->
-                if (container.imageStore.exists(path)) container.imageStore.absoluteFile(path) else null
-            },
-            onDismiss = viewModel::closeDetail,
-            onEdit = { onEditPerson(selectedPerson.id) },
-        )
-    }
 }
 
+
+private fun fitBubbles(
+    viewModel: GraphViewModel,
+    camera: CameraState,
+    density: Density,
+) {
+    val nodes = viewModel.layout.nodes()
+    if (nodes.isEmpty()) return
+    val positions = nodes.associate { it.id to it.position }
+    val circles = BubbleLayout.circles(viewModel.bubbleStructure, positions)
+    var left = nodes.minOf { it.x } - GraphMetrics.NODE_RADIUS
+    var top = nodes.minOf { it.y } - GraphMetrics.NODE_RADIUS
+    var right = nodes.maxOf { it.x } + GraphMetrics.NODE_RADIUS
+    var bottom = nodes.maxOf { it.y } + GraphMetrics.NODE_RADIUS
+    circles.forEach { circle ->
+        left = min(left, circle.center.x - circle.radius - 36f)
+        top = min(top, circle.center.y - circle.radius - 36f)
+        right = maxOf(right, circle.center.x + circle.radius + 36f)
+        bottom = maxOf(bottom, circle.center.y + circle.radius + 36f)
+    }
+    camera.fitBounds(
+        bounds = ForceLayout.RectF(left, top, right, bottom),
+        paddingPx = with(density) { 16.dp.toPx() },
+        nodeRadius = 0f,
+    )
+}
 private fun avatarModel(
     person: Person,
     container: com.diy.relgraph.AppContainer,

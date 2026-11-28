@@ -1,4 +1,4 @@
-package com.diy.relgraph.ui.field
+﻿package com.diy.relgraph.ui.field
 
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DragHandle
@@ -54,7 +55,9 @@ import com.diy.relgraph.domain.ColorRules
 import com.diy.relgraph.ui.components.ColorPickerSheet
 import com.diy.relgraph.ui.components.DragReorderList
 import com.diy.relgraph.ui.components.OptionColorDot
-import com.diy.relgraph.ui.components.RelBottomSheet
+import com.diy.relgraph.ui.components.RelDialog
+import com.diy.relgraph.ui.components.RelIconButton
+import com.diy.relgraph.ui.components.RelSecondaryButton
 import com.diy.relgraph.ui.components.RelChip
 import com.diy.relgraph.ui.components.RelConfirmDialog
 import com.diy.relgraph.ui.components.RelDangerButton
@@ -113,7 +116,11 @@ fun FieldDetailScreen(
         title = field?.name ?: "字段详情",
         onBack = onBack,
         actions = {
-            RelTextButton(text = "改名", onClick = { showRenameField = true })
+            RelIconButton(
+                icon = Icons.Outlined.Edit,
+                contentDescription = "改名",
+                onClick = { showRenameField = true },
+            )
         },
     ) { innerPadding ->
         Column(
@@ -177,7 +184,7 @@ fun FieldDetailScreen(
                     )
                 }
                 Spacer(Modifier.height(4.dp))
-                RelTextButton(text = "添加选项", onClick = { showAddParent = true })
+                RelSecondaryButton(text = "添加选项", onClick = { showAddParent = true })
             }
 
             RelDivider()
@@ -196,10 +203,10 @@ fun FieldDetailScreen(
         }
     }
 
-    // 子选项抽屉
+    // 子选项对话框
     selectedParent?.let { parent ->
         val children = viewModel.childrenOf(parent.id)
-        RelBottomSheet(onDismissRequest = { selectedParent = null }) {
+        RelDialog(onDismissRequest = { selectedParent = null }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OptionColorDot(parent)
                 Spacer(Modifier.width(8.dp))
@@ -209,7 +216,7 @@ fun FieldDetailScreen(
                     color = colors.textPrimary,
                     modifier = Modifier.weight(1f),
                 )
-                RelTextButton(
+                RelChip(
                     text = "编辑",
                     onClick = {
                         editingOption = parent
@@ -285,13 +292,7 @@ fun FieldDetailScreen(
     // 选项编辑
     editingOption?.let { option ->
         var editName by remember(option.id) { mutableStateOf(option.name) }
-        androidx.compose.ui.window.Dialog(onDismissRequest = { editingOption = null }) {
-            Surface(
-                color = colors.surface,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, colors.line),
-            ) {
-                Column(Modifier.padding(24.dp)) {
+        RelDialog(onDismissRequest = { editingOption = null }) {
                     Text("编辑选项", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
                     Spacer(Modifier.height(12.dp))
                     RelTextField(
@@ -314,7 +315,7 @@ fun FieldDetailScreen(
                             color = colors.textPrimary,
                             modifier = Modifier.weight(1f),
                         )
-                        Text("修改", style = RelTheme.typography.bodySmall, color = colors.textSecondary)
+                        RelChip(text = "修改", onClick = { colorPickerFor = option })
                     }
                     Spacer(Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -338,7 +339,7 @@ fun FieldDetailScreen(
                             color = colors.textPrimary,
                             modifier = Modifier.weight(1f),
                         )
-                        RelTextButton(
+                        RelChip(
                             text = if (iconFile == null) "选择" else "更换",
                             onClick = {
                                 iconTarget = option
@@ -348,7 +349,7 @@ fun FieldDetailScreen(
                             },
                         )
                         if (iconFile != null) {
-                            RelTextButton(
+                            RelChip(
                                 text = "移除",
                                 onClick = { viewModel.removeIcon(option.id) },
                             )
@@ -356,7 +357,7 @@ fun FieldDetailScreen(
                     }
                     if (option.parentId == null) {
                         Spacer(Modifier.height(4.dp))
-                        RelTextButton(
+                        RelChip(
                             text = "添加子选项",
                             onClick = {
                                 addChildFor = option
@@ -366,7 +367,7 @@ fun FieldDetailScreen(
                     }
                     Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        RelTextButton(
+                        RelDangerButton(
                             text = "删除",
                             onClick = {
                                 deleteOptionTarget = option
@@ -383,8 +384,6 @@ fun FieldDetailScreen(
                             },
                         )
                     }
-                }
-            }
         }
     }
 
@@ -457,34 +456,26 @@ fun FieldDetailScreen(
 
     if (showRenameField) {
         var fieldName by remember(field?.id) { mutableStateOf(field?.name.orEmpty()) }
-        androidx.compose.ui.window.Dialog(onDismissRequest = { showRenameField = false }) {
-            Surface(
-                color = colors.surface,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, colors.line),
-            ) {
-                Column(Modifier.padding(24.dp)) {
-                    Text("字段名称", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
-                    Spacer(Modifier.height(12.dp))
-                    RelTextField(
-                        value = fieldName,
-                        onValueChange = { fieldName = it },
-                        placeholder = "字段名称",
-                    )
-                    Spacer(Modifier.height(24.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Spacer(Modifier.weight(1f))
-                        RelTextButton(text = "取消", onClick = { showRenameField = false })
-                        RelPrimaryButton(
-                            text = "保存",
-                            enabled = fieldName.isNotBlank(),
-                            onClick = {
-                                viewModel.renameField(fieldName)
-                                showRenameField = false
-                            },
-                        )
-                    }
-                }
+        RelDialog(onDismissRequest = { showRenameField = false }) {
+            Text("字段名称", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
+            Spacer(Modifier.height(12.dp))
+            RelTextField(
+                value = fieldName,
+                onValueChange = { fieldName = it },
+                placeholder = "字段名称",
+            )
+            Spacer(Modifier.height(24.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(Modifier.weight(1f))
+                RelTextButton(text = "取消", onClick = { showRenameField = false })
+                RelPrimaryButton(
+                    text = "保存",
+                    enabled = fieldName.isNotBlank(),
+                    onClick = {
+                        viewModel.renameField(fieldName)
+                        showRenameField = false
+                    },
+                )
             }
         }
     }
@@ -557,27 +548,19 @@ private fun AddOptionDialog(
 ) {
     val colors = RelTheme.colors
     var name by remember { mutableStateOf("") }
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            color = colors.surface,
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, colors.line),
-        ) {
-            Column(Modifier.padding(24.dp)) {
-                Text(title, style = RelTheme.typography.titleMedium, color = colors.textPrimary)
-                Spacer(Modifier.height(12.dp))
-                RelTextField(value = name, onValueChange = { name = it }, placeholder = "选项名称")
-                Spacer(Modifier.height(24.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Spacer(Modifier.weight(1f))
-                    RelTextButton(text = "取消", onClick = onDismiss)
-                    RelPrimaryButton(
-                        text = "添加",
-                        enabled = name.isNotBlank(),
-                        onClick = { onConfirm(name) },
-                    )
-                }
-            }
+    RelDialog(onDismissRequest = onDismiss) {
+        Text(title, style = RelTheme.typography.titleMedium, color = colors.textPrimary)
+        Spacer(Modifier.height(12.dp))
+        RelTextField(value = name, onValueChange = { name = it }, placeholder = "选项名称")
+        Spacer(Modifier.height(24.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.weight(1f))
+            RelTextButton(text = "取消", onClick = onDismiss)
+            RelPrimaryButton(
+                text = "添加",
+                enabled = name.isNotBlank(),
+                onClick = { onConfirm(name) },
+            )
         }
     }
 }

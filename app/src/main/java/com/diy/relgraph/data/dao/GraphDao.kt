@@ -7,11 +7,12 @@ import androidx.room.Update
 import com.diy.relgraph.data.entity.Graph
 import kotlinx.coroutines.flow.Flow
 
-/** 图谱列表用的轻量投影，含人物数量。 */
+/** 图谱列表用的轻量投影，含人物数量与分类。 */
 data class GraphSummary(
     val id: String,
     val name: String,
     val createdAt: Long,
+    val categoryId: String?,
     val personCount: Int,
 )
 
@@ -20,6 +21,7 @@ interface GraphDao {
     @Query(
         """
         SELECT g.id AS id, g.name AS name, g.createdAt AS createdAt,
+               g.categoryId AS categoryId,
                (SELECT COUNT(*) FROM person p WHERE p.graphId = g.id) AS personCount
         FROM graph g
         ORDER BY g.createdAt ASC
@@ -44,6 +46,12 @@ interface GraphDao {
 
     @Query("UPDATE graph SET name = :name WHERE id = :id")
     suspend fun rename(id: String, name: String)
+
+    @Query("UPDATE graph SET categoryId = :categoryId WHERE id = :id")
+    suspend fun updateCategory(id: String, categoryId: String?)
+
+    @Query("UPDATE graph SET categoryId = NULL WHERE categoryId = :categoryId")
+    suspend fun clearCategory(categoryId: String)
 
     @Query("DELETE FROM graph WHERE id = :id")
     suspend fun delete(id: String)

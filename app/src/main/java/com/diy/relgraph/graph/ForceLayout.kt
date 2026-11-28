@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -87,7 +88,7 @@ class ForceLayout {
     }
 
     /** 一帧物理模拟。dtFrames 是以 60fps 为 1 的帧数。 */
-    fun step(edges: List<SpringEdge>, anchors: Map<String, Offset>, dtFrames: Float) {
+    fun step(edges: List<SpringEdge>, structure: BubbleStructure, dtFrames: Float) {
         val list = nodes.values.toList()
         if (list.size < 2) {
             alpha = max(alpha * ForceConstants.ALPHA_DECAY, ForceConstants.MIN_ALPHA)
@@ -147,11 +148,44 @@ class ForceLayout {
             b.vy -= fy
         }
 
-        // 3. 聚拢吸引：向所属选项锚点，强度 0.012
-        anchors.forEach { (id, anchor) ->
-            val node = nodes[id] ?: return@forEach
-            node.vx += (anchor.x - node.x) * ForceConstants.CLUSTER_STRENGTH * alpha * dt
-            node.vy += (anchor.y - node.y) * ForceConstants.CLUSTER_STRENGTH * alpha * dt
+        // 3. 聚拢：成员被所属组的实时重心吸引，锚点只做很弱的定位（4.4）
+        if (structure.groups.isNotEmpty()) {
+            val parentCentroids = structure.parentGroups.mapValues { (_, ids) ->
+                centroidOf(ids)
+            }
+            val childCentroids = structure.childGroups.mapValues { (_, ids) ->
+                centroidOf(ids)
+            }
+            list.forEach { node ->
+                val parentKey = structure.memberParent[node.id] ?: return@forEach
+                val parentCentroid = parentCentroids[parentKey] ?: return@forEach
+                val childKey = structure.memberChild[node.id]
+                if (childKey != null) {
+                    childCentroids[childKey]?.let { center ->
+                        node.vx += (center.x - node.x) *
+                            ForceConstants.CHILD_CENTROID_STRENGTH * alpha * dt
+                        node.vy += (center.y - node.y) *
+                            ForceConstants.CHILD_CENTROID_STRENGTH * alpha * dt
+                    }
+                    node.vx += (parentCentroid.x - node.x) *
+                        ForceConstants.PARENT_CENTROID_FOR_CHILD * alpha * dt
+                    node.vy += (parentCentroid.y - node.y) *
+                        ForceConstants.PARENT_CENTROID_FOR_CHILD * alpha * dt
+                    structure.childAnchors[childKey]?.let { anchor ->
+                        node.vx += (anchor.x - node.x) * ForceConstants.ANCHOR_STRENGTH * alpha * dt
+                        node.vy += (anchor.y - node.y) * ForceConstants.ANCHOR_STRENGTH * alpha * dt
+                    }
+                } else {
+                    node.vx += (parentCentroid.x - node.x) *
+                        ForceConstants.MEMBER_CENTROID_STRENGTH * alpha * dt
+                    node.vy += (parentCentroid.y - node.y) *
+                        ForceConstants.MEMBER_CENTROID_STRENGTH * alpha * dt
+                    structure.parentAnchors[parentKey]?.let { anchor ->
+                        node.vx += (anchor.x - node.x) * ForceConstants.ANCHOR_STRENGTH * alpha * dt
+                        node.vy += (anchor.y - node.y) * ForceConstants.ANCHOR_STRENGTH * alpha * dt
+                    }
+                }
+            }
         }
 
         // 4. 阻尼与积分
@@ -207,8 +241,46 @@ class ForceLayout {
             }
         }
 
+        // 6. 泡泡碰撞消解（4.5）：节点碰撞之后执行，被拖动的节点保持钉住
+        if (structure.groups.isNotEmpty()) {
+            val positions = HashMap<String, Offset>(list.size * 2)
+            list.forEach { positions[it.id] = it.position }
+            val pinnedIds = list.filter { it.pinned }.map { it.id }.toSet()
+            val circles = BubbleLayout.circles(structure, positions)
+            BubblePhysics.resolveSameLevel(circles, positions, pinnedIds)
+            BubblePhysics.pushParentOnlyOut(structure, circles, positions, pinnedIds)
+            var bubbleMoved = false
+            list.forEach { node ->
+                positions[node.id]?.let { position ->
+                    if (abs(position.x - node.x) > 0.01f || abs(position.y - node.y) > 0.01f) {
+                        bubbleMoved = true
+                    }
+                    node.x = position.x
+                    node.y = position.y
+                }
+            }
+            // 泡泡还在互相挤压时保持一定温度，避免在约束没收敛前就停止刷新
+            if (bubbleMoved) {
+                alpha = max(alpha, ForceConstants.MIN_ALPHA + 0.08f)
+            }
+        }
+
         alpha = max(alpha * ForceConstants.ALPHA_DECAY, ForceConstants.MIN_ALPHA)
         frame++
+    }
+
+    private fun centroidOf(ids: List<String>): Offset? {
+        var sx = 0f
+        var sy = 0f
+        var count = 0
+        ids.forEach { id ->
+            nodes[id]?.let { node ->
+                sx += node.x
+                sy += node.y
+                count++
+            }
+        }
+        return if (count == 0) null else Offset(sx / count, sy / count)
     }
 
     /** 是否还在明显运动，用于决定是否需要持续刷新。 */

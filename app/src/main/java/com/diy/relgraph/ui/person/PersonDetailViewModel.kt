@@ -1,4 +1,4 @@
-package com.diy.relgraph.ui.person
+﻿package com.diy.relgraph.ui.person
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -17,6 +17,7 @@ import com.diy.relgraph.data.entity.PersonCustomField
 import com.diy.relgraph.data.entity.PersonFieldValue
 import com.diy.relgraph.data.model.GraphData
 import com.diy.relgraph.domain.ColorRules
+import com.diy.relgraph.domain.ColorSource
 import com.diy.relgraph.util.ImageStore
 import com.diy.relgraph.util.newId
 import kotlinx.coroutines.flow.SharingStarted
@@ -26,48 +27,50 @@ import kotlinx.coroutines.launch
 
 data class CustomFieldDraft(val id: String, val key: String, val value: String)
 
-/** 人物编辑 / 新建。新建时先在内存里编辑草稿，保存时才写库。 */
-class PersonEditViewModel(
+/**
+ * 详情页（原说明页 + 编辑页合并）：所有修改即时写库，没有保存按钮。
+ */
+class PersonDetailViewModel(
     private val container: AppContainer,
     private val graphId: String,
     private val personId: String,
     private val appContext: Context,
 ) : ViewModel() {
 
-    val isNew: Boolean = personId == NEW_ID
-
     val data: StateFlow<GraphData> = container.graphDataLoader
         .observe(graphId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GraphData())
 
     var name by mutableStateOf("")
+        private set
     var note by mutableStateOf("")
+        private set
     var avatarPath by mutableStateOf<String?>(null)
+        private set
     var fullImagePath by mutableStateOf<String?>(null)
+        private set
     var colorOverride by mutableStateOf<String?>(null)
+        private set
     var startIndex by mutableStateOf<Int?>(null)
+        private set
     var endIndex by mutableStateOf<Int?>(null)
+        private set
     var values by mutableStateOf<Map<String, String?>>(emptyMap())
+        private set
     var customFields by mutableStateOf<List<CustomFieldDraft>>(emptyList())
+        private set
 
-    /** 裁剪后的头像，尚未落盘。 */
     var avatarPreview by mutableStateOf<Bitmap?>(null)
         private set
-
-    /** 待裁剪的源图。 */
     var cropSource by mutableStateOf<Bitmap?>(null)
-        private set
-
-    var nameError by mutableStateOf(false)
-        private set
-    var busy by mutableStateOf(false)
-        private set
-    var message by mutableStateOf<String?>(null)
         private set
     var loaded by mutableStateOf(false)
         private set
+    var message by mutableStateOf<String?>(null)
+        private set
+    var deleted by mutableStateOf(false)
+        private set
 
-    private var original: Person? = null
     private var initialized = false
 
     init {
@@ -82,38 +85,63 @@ class PersonEditViewModel(
     }
 
     private fun initDraft(d: GraphData) {
-        val person = if (isNew) null else d.person(personId)
-        original = person
-        name = person?.name.orEmpty()
-        note = person?.note.orEmpty()
-        avatarPath = person?.avatarPath
-        fullImagePath = person?.fullImagePath
-        colorOverride = person?.colorOverride
-        startIndex = person?.startIndex
-        endIndex = person?.endIndex
-        values = d.fields.associate { field ->
-            val selected = person?.let { p -> d.selectedOption(p.id, field.id)?.id }
-            field.id to (selected ?: d.unclassifiedOf(field.id)?.id)
+        val person = d.person(personId)
+        if (person == null) {
+            deleted = true
+            loaded = true
+            return
         }
-        customFields = if (person == null) {
-            emptyList()
-        } else {
-            d.customFieldsOf(person.id).map { CustomFieldDraft(it.id, it.key, it.value) }
+        name = person.name
+        note = person.note
+        avatarPath = person.avatarPath
+        fullImagePath = person.fullImagePath
+        colorOverride = person.colorOverride
+        startIndex = person.startIndex
+        endIndex = person.endIndex
+        values = d.fields.associate { field ->
+            field.id to (d.selectedOption(person.id, field.id)?.id ?: d.unclassifiedOf(field.id)?.id)
+        }
+        customFields = d.customFieldsOf(person.id).map {
+            CustomFieldDraft(it.id, it.key, it.value)
         }
         loaded = true
     }
 
+    fun clearMessage() {
+        message = null
+    }
+
+    // ---- 文本：输入即保存 ----
+
     fun onNameChange(value: String) {
         name = value
-        nameError = false
+        val trimmed = value.trim()
+        if (trimmed.isNotEmpty()) {
+            updatePerson { it.copy(name = trimmed) }
+        }
     }
+
+    fun onNoteChange(value: String) {
+        note = value
+        updatePerson { it.copy(note = value) }
+    }
+
+    // ---- 字段 ----
 
     fun setFieldValue(fieldId: String, optionId: String) {
         values = values + (fieldId to optionId)
+        viewModelScope.launch {
+            runCatching {
+                container.personRepository.setFieldValue(personId, fieldId, optionId)
+            }.onFailure { message = "字段保存失败：${it.message}" }
+        }
     }
+
+    // ---- 个人字段 ----
 
     fun addCustomField() {
         customFields = customFields + CustomFieldDraft(newId(), "", "")
+        saveCustomFields()
     }
 
     fun updateCustomField(id: String, key: String? = null, value: String? = null) {
@@ -124,11 +152,35 @@ class PersonEditViewModel(
                 else -> field.copy(value = value ?: field.value)
             }
         }
+        saveCustomFields()
     }
 
     fun removeCustomField(id: String) {
         customFields = customFields.filterNot { it.id == id }
+        saveCustomFields()
     }
+
+    private fun saveCustomFields() {
+        val snapshot = customFields
+        viewModelScope.launch {
+            runCatching {
+                container.personRepository.replaceCustomFields(
+                    personId = personId,
+                    fields = snapshot.mapIndexed { index, field ->
+                        PersonCustomField(
+                            id = field.id,
+                            personId = personId,
+                            key = field.key,
+                            value = field.value,
+                            sortOrder = index,
+                        )
+                    },
+                )
+            }.onFailure { message = "个人字段保存失败：${it.message}" }
+        }
+    }
+
+    // ---- 图片 ----
 
     fun pickAvatar(uri: Uri) {
         viewModelScope.launch {
@@ -140,25 +192,38 @@ class PersonEditViewModel(
         }
     }
 
-    fun confirmCrop(bitmap: Bitmap) {
-        avatarPreview = bitmap
-        avatarPath = null
-        cropSource = null
-    }
-
     fun cancelCrop() {
         cropSource = null
     }
 
+    fun confirmCrop(bitmap: Bitmap) {
+        viewModelScope.launch {
+            val path = container.imageStore.saveAvatar(bitmap)
+            if (path == null) {
+                message = "头像保存失败：无法写入应用私有目录"
+                cropSource = null
+                return@launch
+            }
+            avatarPreview = null
+            avatarPath = path
+            updatePerson { it.copy(avatarPath = path) }
+            cropSource = null
+        }
+    }
+
     fun removeAvatar() {
-        avatarPreview = null
         avatarPath = null
+        avatarPreview = null
+        updatePerson { it.copy(avatarPath = null) }
     }
 
     fun pickFullImage(uri: Uri) {
         viewModelScope.launch {
             when (val result = container.imageStore.importFromUri(uri, ImageStore.Kind.FULL_IMAGE)) {
-                is ImageStore.PathOutcome.Success -> fullImagePath = result.path
+                is ImageStore.PathOutcome.Success -> {
+                    fullImagePath = result.path
+                    updatePerson { it.copy(fullImagePath = result.path) }
+                }
                 is ImageStore.PathOutcome.Failure ->
                     message = "完整图读取失败：${result.reason}"
             }
@@ -167,30 +232,51 @@ class PersonEditViewModel(
 
     fun removeFullImage() {
         fullImagePath = null
+        updatePerson { it.copy(fullImagePath = null) }
     }
 
+    // ---- 颜色 / 时间 ----
+
     fun applyColorOverride(hex: String) {
-        colorOverride = ColorRules.normalizeHex(hex)
+        val normalized = ColorRules.normalizeHex(hex) ?: return
+        colorOverride = normalized
+        updatePerson { it.copy(colorOverride = normalized) }
     }
 
     fun resetColorOverride() {
         colorOverride = null
+        updatePerson { it.copy(colorOverride = null) }
     }
 
     fun setTimeRange(start: Int?, end: Int?) {
         startIndex = start
         endIndex = end
+        updatePerson { it.copy(startIndex = start, endIndex = end) }
     }
 
-    fun clearMessage() {
-        message = null
+    // ---- 关系 ----
+
+    fun deleteRelation(relationId: String) {
+        viewModelScope.launch {
+            runCatching { container.relationRepository.delete(relationId) }
+                .onFailure { message = "删除连线失败：${it.message}" }
+        }
     }
 
-    fun draftPerson(): Person = (original ?: Person(
-        id = if (isNew) "draft" else personId,
-        graphId = graphId,
-        name = name,
-    )).copy(
+    // ---- 删除人物 ----
+
+    fun deletePerson(onDeleted: () -> Unit) {
+        viewModelScope.launch {
+            runCatching { container.personRepository.delete(personId) }
+                .onSuccess { onDeleted() }
+                .onFailure { message = "删除失败：${it.message}" }
+        }
+    }
+
+    // ---- 颜色展示 ----
+
+    fun draftPerson(): Person = Person(
+        id = personId,
         graphId = graphId,
         name = name,
         avatarPath = avatarPath,
@@ -202,7 +288,7 @@ class PersonEditViewModel(
     )
 
     fun draftValues(): List<PersonFieldValue> = values.mapNotNull { (fieldId, optionId) ->
-        optionId?.let { PersonFieldValue(personId = if (isNew) "draft" else personId, fieldId = fieldId, optionId = it) }
+        optionId?.let { PersonFieldValue(personId = personId, fieldId = fieldId, optionId = it) }
     }
 
     fun effectiveRingColor(): String {
@@ -215,7 +301,7 @@ class PersonEditViewModel(
         )
     }
 
-    fun colorSource(): com.diy.relgraph.domain.ColorSource {
+    fun colorSource(): ColorSource {
         val current = data.value
         return ColorRules.colorSource(
             person = draftPerson(),
@@ -225,79 +311,23 @@ class PersonEditViewModel(
         )
     }
 
-    fun save(onSaved: () -> Unit) {
-        val trimmed = name.trim()
-        if (trimmed.isEmpty()) {
-            nameError = true
-            return
-        }
+    private fun updatePerson(transform: (Person) -> Person) {
         viewModelScope.launch {
-            busy = true
             runCatching {
-                val savedAvatar = avatarPreview?.let { container.imageStore.saveAvatar(it) } ?: avatarPath
-                val id = if (isNew) {
-                    container.personRepository.create(graphId, trimmed)
-                } else {
-                    personId
-                }
-                val existing = container.personRepository.person(id) ?: error("人物不存在")
-                container.personRepository.update(
-                    existing.copy(
-                        name = trimmed,
-                        note = note,
-                        avatarPath = savedAvatar,
-                        fullImagePath = fullImagePath,
-                        colorOverride = colorOverride,
-                        startIndex = startIndex,
-                        endIndex = endIndex,
-                    ),
-                )
-                values.forEach { (fieldId, optionId) ->
-                    if (optionId != null) {
-                        container.personRepository.setFieldValue(id, fieldId, optionId)
-                    }
-                }
-                container.personRepository.replaceCustomFields(
-                    personId = id,
-                    fields = customFields
-                        .filter { it.key.isNotBlank() }
-                        .mapIndexed { index, field ->
-                            PersonCustomField(
-                                id = field.id,
-                                personId = id,
-                                key = field.key.trim(),
-                                value = field.value,
-                                sortOrder = index,
-                            )
-                        },
-                )
-            }.onSuccess {
-                onSaved()
-            }.onFailure {
-                message = "保存失败：${it.message}"
-            }
-            busy = false
-        }
-    }
-
-    fun delete(onDeleted: () -> Unit) {
-        if (isNew) {
-            onDeleted()
-            return
-        }
-        viewModelScope.launch {
-            runCatching { container.personRepository.delete(personId) }
-                .onSuccess { onDeleted() }
-                .onFailure { message = "删除失败：${it.message}" }
+                val current = container.personRepository.person(personId) ?: return@runCatching
+                container.personRepository.update(transform(current))
+            }.onFailure { message = "保存失败：${it.message}" }
         }
     }
 
     companion object {
-        const val NEW_ID = "new"
-
-        fun factory(container: AppContainer, graphId: String, personId: String, context: Context): ViewModelProvider.Factory =
-            viewModelFactory {
-                initializer { PersonEditViewModel(container, graphId, personId, context) }
-            }
+        fun factory(
+            container: AppContainer,
+            graphId: String,
+            personId: String,
+            context: Context,
+        ): ViewModelProvider.Factory = viewModelFactory {
+            initializer { PersonDetailViewModel(container, graphId, personId, context) }
+        }
     }
 }

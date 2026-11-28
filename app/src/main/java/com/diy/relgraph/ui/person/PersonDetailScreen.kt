@@ -1,4 +1,4 @@
-package com.diy.relgraph.ui.person
+﻿package com.diy.relgraph.ui.person
 
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,11 +23,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,37 +46,40 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.diy.relgraph.data.entity.Field
-import com.diy.relgraph.domain.ColorPalette
+import com.diy.relgraph.data.entity.Relation
 import com.diy.relgraph.domain.ColorRules
 import com.diy.relgraph.domain.ColorSource
 import com.diy.relgraph.ui.components.ColorDot
 import com.diy.relgraph.ui.components.ColorPickerSheet
+import com.diy.relgraph.ui.components.OptionColorDot
 import com.diy.relgraph.ui.components.OptionPickerSheet
+import com.diy.relgraph.ui.components.RelClickableRow
 import com.diy.relgraph.ui.components.RelConfirmDialog
 import com.diy.relgraph.ui.components.RelDangerButton
-import com.diy.relgraph.ui.components.RelDivider
+import com.diy.relgraph.ui.components.RelDialog
+import com.diy.relgraph.ui.components.RelIconButton
+import com.diy.relgraph.ui.components.RelPrimaryButton
 import com.diy.relgraph.ui.components.RelScreen
-import com.diy.relgraph.ui.components.RelSectionLabel
 import com.diy.relgraph.ui.components.RelSecondaryButton
+import com.diy.relgraph.ui.components.RelSectionLabel
 import com.diy.relgraph.ui.components.RelTextField
-import com.diy.relgraph.ui.components.RelTextButton
 import com.diy.relgraph.ui.components.TimeRangeDialog
 import com.diy.relgraph.ui.localContainer
 import com.diy.relgraph.ui.theme.RelTheme
-import com.diy.relgraph.util.newId
 
 @Composable
-fun PersonEditScreen(
+fun PersonDetailScreen(
     graphId: String,
     personId: String,
     onBack: () -> Unit,
     onEditRelation: (String) -> Unit,
+    onNewRelation: (toId: String) -> Unit,
 ) {
     val container = localContainer()
     val context = LocalContext.current
-    val viewModel: PersonEditViewModel = viewModel(
+    val viewModel: PersonDetailViewModel = viewModel(
         key = "$graphId/$personId",
-        factory = PersonEditViewModel.factory(
+        factory = PersonDetailViewModel.factory(
             container,
             graphId,
             personId,
@@ -91,6 +93,8 @@ fun PersonEditScreen(
     var showColorPicker by remember { mutableStateOf(false) }
     var showTimeDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showPersonPicker by remember { mutableStateOf(false) }
+    var relationToDelete by remember { mutableStateOf<Relation?>(null) }
 
     val avatarPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -105,19 +109,24 @@ fun PersonEditScreen(
             viewModel.clearMessage()
         }
     }
+    LaunchedEffect(viewModel.deleted) {
+        if (viewModel.deleted) onBack()
+    }
 
     val ringHex = viewModel.effectiveRingColor()
     val ringColor = Color(ColorRules.argb(ringHex))
-    val nameForInitial = viewModel.name.ifBlank { "?" }
+    val avatarModel: Any? = viewModel.avatarPreview
+        ?: viewModel.avatarPath
+            ?.takeIf { container.imageStore.exists(it) }
+            ?.let { container.imageStore.absoluteFile(it) }
+    val fullImageModel = viewModel.fullImagePath
+        ?.takeIf { container.imageStore.exists(it) }
+        ?.let { container.imageStore.absoluteFile(it) }
+    val relations = data.relationsOf(personId)
 
     RelScreen(
-        title = if (viewModel.isNew) "新建人物" else "编辑人物",
+        title = "详情",
         onBack = onBack,
-        actions = {
-            TextButton(onClick = { viewModel.save(onBack) }) {
-                Text("保存", style = RelTheme.typography.labelLarge, color = colors.accent)
-            }
-        },
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -127,40 +136,82 @@ fun PersonEditScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
+            // ---- 完整图 ----
+            Column {
+                RelSectionLabel("完整图")
+                if (fullImageModel != null) {
+                    AsyncImage(
+                        model = fullImageModel,
+                        contentDescription = "完整图",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(200.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                fullImagePicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                )
+                            },
+                        contentScale = ContentScale.Crop,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RelSecondaryButton(
+                            text = "更换完整图",
+                            onClick = {
+                                fullImagePicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                )
+                            },
+                        )
+                        RelDangerButton(text = "移除", onClick = viewModel::removeFullImage)
+                    }
+                } else {
+                    RelSecondaryButton(
+                        text = "添加完整图",
+                        onClick = {
+                            fullImagePicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        },
+                    )
+                }
+            }
+
             // ---- 头像 ----
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(72.dp)
+                        .size(80.dp)
                         .clip(CircleShape)
-                        .background(ringColor),
+                        .background(ringColor)
+                        .clickable {
+                            avatarPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
-                    val preview = viewModel.avatarPreview
-                    val avatarFile = viewModel.avatarPath
-                        ?.takeIf { container.imageStore.exists(it) }
-                        ?.let { container.imageStore.absoluteFile(it) }
                     when {
-                        preview != null -> Image(
-                            bitmap = preview.asImageBitmap(),
+                        viewModel.avatarPreview != null -> Image(
+                            bitmap = viewModel.avatarPreview!!.asImageBitmap(),
                             contentDescription = "头像",
                             modifier = Modifier
-                                .size(72.dp)
+                                .size(80.dp)
                                 .clip(CircleShape),
                             contentScale = ContentScale.Crop,
                         )
 
-                        avatarFile != null -> AsyncImage(
-                            model = avatarFile,
+                        avatarModel != null -> AsyncImage(
+                            model = avatarModel,
                             contentDescription = "头像",
                             modifier = Modifier
-                                .size(72.dp)
+                                .size(80.dp)
                                 .clip(CircleShape),
                             contentScale = ContentScale.Crop,
                         )
 
                         else -> Text(
-                            text = nameForInitial,
+                            text = viewModel.name.take(1).ifBlank { "?" },
                             style = RelTheme.typography.titleMedium,
                             color = if (ColorRules.prefersDarkText(ringHex)) {
                                 colors.onRingDark
@@ -171,22 +222,20 @@ fun PersonEditScreen(
                     }
                 }
                 Spacer(Modifier.width(16.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        RelTextButton(
-                            text = "更换头像",
-                            onClick = {
-                                avatarPicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                )
-                            },
-                        )
-                        if (viewModel.avatarPreview != null || viewModel.avatarPath != null) {
-                            RelTextButton(text = "移除", onClick = viewModel::removeAvatar)
-                        }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RelSecondaryButton(
+                        text = "更换头像",
+                        onClick = {
+                            avatarPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        },
+                    )
+                    if (viewModel.avatarPreview != null || viewModel.avatarPath != null) {
+                        RelDangerButton(text = "移除头像", onClick = viewModel::removeAvatar)
                     }
                     Text(
-                        text = "选择后可拖动、缩放裁剪成圆形",
+                        text = "点击头像也可以更换，可拖动/缩放裁剪",
                         style = RelTheme.typography.labelSmall,
                         color = colors.textTertiary,
                     )
@@ -201,73 +250,25 @@ fun PersonEditScreen(
                     onValueChange = viewModel::onNameChange,
                     placeholder = "人物名字",
                 )
-                if (viewModel.nameError) {
-                    Text(
-                        text = "名字不能为空",
-                        style = RelTheme.typography.labelSmall,
-                        color = colors.danger,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
             }
 
-            // ---- 完整图 ----
-            Column {
-                RelSectionLabel("完整图")
-                val fullFile = viewModel.fullImagePath
-                    ?.takeIf { container.imageStore.exists(it) }
-                    ?.let { container.imageStore.absoluteFile(it) }
-                if (fullFile != null) {
-                    AsyncImage(
-                        model = fullFile,
-                        contentDescription = "完整图",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(160.dp)
-                            .clip(RoundedCornerShape(12.dp)),
-                        contentScale = ContentScale.Crop,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    RelTextButton(
-                        text = if (fullFile == null) "添加完整图" else "更换完整图",
-                        onClick = {
-                            fullImagePicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                            )
-                        },
-                    )
-                    if (fullFile != null) {
-                        RelTextButton(text = "移除", onClick = viewModel::removeFullImage)
-                    }
-                }
-            }
-
-            // ---- 字段 ----
+            // ---- 全局字段 ----
             if (data.fields.isNotEmpty()) {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     RelSectionLabel("字段")
                     data.fields.forEach { field ->
-                        val optionId = viewModel.values[field.id]
-                        val option = data.option(optionId)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { pickerField = field }
-                                .padding(vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+                        val option = data.option(viewModel.values[field.id])
+                        RelClickableRow(onClick = { pickerField = field }) {
                             Text(
                                 text = field.name,
                                 style = RelTheme.typography.bodyMedium,
                                 color = colors.textPrimary,
                                 modifier = Modifier.weight(1f),
                             )
-                            val dotColor = option?.color?.let { Color(ColorRules.argb(it)) }
-                                ?: colors.textTertiary
-                            ColorDot(dotColor, size = 10.dp)
-                            Spacer(Modifier.width(8.dp))
+                            if (option != null) {
+                                OptionColorDot(option, size = 10.dp)
+                                Spacer(Modifier.width(8.dp))
+                            }
                             Text(
                                 text = data.optionPath(option?.id),
                                 style = RelTheme.typography.bodySmall,
@@ -276,19 +277,16 @@ fun PersonEditScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        RelDivider()
                     }
                 }
             }
 
             // ---- 个人字段 ----
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 RelSectionLabel("个人字段")
                 viewModel.customFields.forEach { field ->
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -302,20 +300,20 @@ fun PersonEditScreen(
                         Box(Modifier.weight(1.2f)) {
                             RelTextField(
                                 value = field.value,
-                                onValueChange = { value -> viewModel.updateCustomField(field.id, value = value) },
+                                onValueChange = { value ->
+                                    viewModel.updateCustomField(field.id, value = value)
+                                },
                                 placeholder = "内容",
                             )
                         }
-                        IconButton(onClick = { viewModel.removeCustomField(field.id) }) {
-                            Icon(
-                                imageVector = Icons.Outlined.DeleteOutline,
-                                contentDescription = "删除个人字段",
-                                tint = colors.textTertiary,
-                            )
-                        }
+                        RelIconButton(
+                            icon = Icons.Outlined.DeleteOutline,
+                            contentDescription = "删除个人字段",
+                            onClick = { viewModel.removeCustomField(field.id) },
+                        )
                     }
                 }
-                RelTextButton(
+                RelSecondaryButton(
                     text = "添加个人字段",
                     onClick = viewModel::addCustomField,
                 )
@@ -326,7 +324,7 @@ fun PersonEditScreen(
                 RelSectionLabel("备注")
                 RelTextField(
                     value = viewModel.note,
-                    onValueChange = { viewModel.note = it },
+                    onValueChange = viewModel::onNoteChange,
                     placeholder = "写点说明",
                     singleLine = false,
                     minLines = 3,
@@ -339,38 +337,21 @@ fun PersonEditScreen(
                     RelSectionLabel("出现时间")
                     val start = viewModel.startIndex?.let { data.timePoints.getOrNull(it)?.label } ?: "不限"
                     val end = viewModel.endIndex?.let { data.timePoints.getOrNull(it)?.label } ?: "不限"
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showTimeDialog = true }
-                            .padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    RelClickableRow(onClick = { showTimeDialog = true }) {
                         Text(
                             text = "$start 至 $end",
                             style = RelTheme.typography.bodyMedium,
                             color = colors.textPrimary,
                             modifier = Modifier.weight(1f),
                         )
-                        Text(
-                            text = "修改",
-                            style = RelTheme.typography.bodySmall,
-                            color = colors.textSecondary,
-                        )
                     }
                 }
             }
 
             // ---- 边缘色 ----
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 RelSectionLabel("边缘色")
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showColorPicker = true }
-                        .padding(vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                RelClickableRow(onClick = { showColorPicker = true }) {
                     ColorDot(ringColor, size = 20.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
@@ -385,70 +366,76 @@ fun PersonEditScreen(
                             color = colors.textTertiary,
                         )
                     }
-                    Text(
-                        text = "修改",
-                        style = RelTheme.typography.bodySmall,
-                        color = colors.textSecondary,
+                }
+                if (ColorRules.normalizeHex(viewModel.colorOverride) != null) {
+                    RelSecondaryButton(
+                        text = "恢复默认",
+                        onClick = viewModel::resetColorOverride,
                     )
                 }
             }
 
             // ---- 关系 ----
-            if (!viewModel.isNew) {
-                Column {
-                    RelSectionLabel("关系")
-                    val relations = data.relationsOf(personId)
-                    if (relations.isEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                RelSectionLabel("关系")
+                if (relations.isEmpty()) {
+                    Text(
+                        text = "还没有连线。点下方「添加连线」连到另一个人物。",
+                        style = RelTheme.typography.bodySmall,
+                        color = colors.textTertiary,
+                    )
+                }
+                relations.forEach { relation ->
+                    val otherId = if (relation.fromId == personId) relation.toId else relation.fromId
+                    val other = data.person(otherId)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.surface)
+                            .clickable { onEditRelation(relation.id) }
+                            .padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
-                            text = "还没有连线，可在人物卡里「添加连线」。",
+                            text = relation.label.ifBlank { "关系" },
+                            style = RelTheme.typography.bodyMedium,
+                            color = colors.textPrimary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = other?.name ?: "已删除",
                             style = RelTheme.typography.bodySmall,
-                            color = colors.textTertiary,
+                            color = colors.textSecondary,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        RelIconButton(
+                            icon = Icons.Outlined.DeleteOutline,
+                            contentDescription = "删除连线",
+                            onClick = { relationToDelete = relation },
                         )
                     }
-                    relations.forEach { relation ->
-                        val otherId = if (relation.fromId == personId) relation.toId else relation.fromId
-                        val other = data.person(otherId)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onEditRelation(relation.id) }
-                                .padding(vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = relation.label.ifBlank { "关系" },
-                                style = RelTheme.typography.bodyMedium,
-                                color = colors.textPrimary,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = other?.name ?: "已删除",
-                                style = RelTheme.typography.bodySmall,
-                                color = colors.textSecondary,
-                            )
-                        }
-                        RelDivider()
-                    }
                 }
+                RelPrimaryButton(
+                    text = "添加连线",
+                    onClick = { showPersonPicker = true },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
             // ---- 危险操作 ----
-            if (!viewModel.isNew) {
-                Column {
-                    RelDivider()
-                    Spacer(Modifier.height(16.dp))
-                    RelDangerButton(
-                        text = "删除人物",
-                        onClick = { showDeleteConfirm = true },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text(
-                        text = "该人物的连线、个人字段和图片会一并删除。",
-                        style = RelTheme.typography.labelSmall,
-                        color = colors.textTertiary,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
+            Column {
+                RelDangerButton(
+                    text = "删除人物",
+                    onClick = { showDeleteConfirm = true },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = "该人物的连线、个人字段和图片会一并删除。",
+                    style = RelTheme.typography.labelSmall,
+                    color = colors.textTertiary,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -509,6 +496,66 @@ fun PersonEditScreen(
         )
     }
 
+    if (showPersonPicker) {
+        var showPicker by remember { mutableStateOf(true) }
+        if (showPicker) {
+            RelDialog(onDismissRequest = {
+                showPicker = false
+                showPersonPicker = false
+            }) {
+                Text("连到哪个人物", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
+                Spacer(Modifier.height(12.dp))
+                val others = data.persons.filter { it.id != personId }
+                if (others.isEmpty()) {
+                    Text(
+                        text = "图谱里还没有其他人物。",
+                        style = RelTheme.typography.bodyMedium,
+                        color = colors.textSecondary,
+                    )
+                }
+                others.forEach { other ->
+                    RelClickableRow(
+                        onClick = {
+                            showPicker = false
+                            showPersonPicker = false
+                            onNewRelation(other.id)
+                        },
+                    ) {
+                        Text(
+                            text = other.name,
+                            style = RelTheme.typography.bodyMedium,
+                            color = colors.textPrimary,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                RelSecondaryButton(
+                    text = "关闭",
+                    onClick = {
+                        showPicker = false
+                        showPersonPicker = false
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    relationToDelete?.let { relation ->
+        RelConfirmDialog(
+            title = "删除连线",
+            message = "删除后这条关系不可恢复。",
+            confirmText = "删除",
+            danger = true,
+            onConfirm = {
+                viewModel.deleteRelation(relation.id)
+                relationToDelete = null
+            },
+            onDismiss = { relationToDelete = null },
+        )
+    }
+
     if (showDeleteConfirm) {
         RelConfirmDialog(
             title = "删除人物",
@@ -517,7 +564,7 @@ fun PersonEditScreen(
             danger = true,
             onConfirm = {
                 showDeleteConfirm = false
-                viewModel.delete(onBack)
+                viewModel.deletePerson(onBack)
             },
             onDismiss = { showDeleteConfirm = false },
         )

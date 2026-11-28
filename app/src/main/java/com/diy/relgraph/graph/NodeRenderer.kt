@@ -1,4 +1,4 @@
-package com.diy.relgraph.graph
+﻿package com.diy.relgraph.graph
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -27,7 +27,7 @@ import kotlin.math.sqrt
 object NodeRenderer {
 
     fun DrawScope.drawClusters(
-        circles: List<ClusterCircle>,
+        circles: List<BubbleCircle>,
         camera: CameraState,
         palette: GraphPalette,
         textMeasurer: TextMeasurer,
@@ -36,7 +36,7 @@ object NodeRenderer {
             val center = camera.worldToScreen(circle.center)
             val radius = circle.radius * camera.zoom
             if (radius < 4f) return@forEach
-            val fillAlpha = if (circle.level == 1) 0.05f else 0.08f
+            val fillAlpha = if (circle.group.level == 1) 0.05f else 0.08f
             drawCircle(
                 color = palette.textPrimary.copy(alpha = fillAlpha),
                 radius = radius,
@@ -49,7 +49,7 @@ object NodeRenderer {
                 style = Stroke(width = 1.dp.toPx()),
             )
             val label = textMeasurer.measure(
-                AnnotatedString(circle.label),
+                AnnotatedString(circle.group.label),
                 style = TextStyle(fontSize = 12.sp, color = palette.textSecondary),
             )
             val paddingX = 6.dp.toPx()

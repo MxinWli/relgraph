@@ -1,4 +1,4 @@
-package com.diy.relgraph.util
+﻿package com.diy.relgraph.util
 
 import com.diy.relgraph.data.entity.FieldRole
 import com.diy.relgraph.data.entity.RelationDirection
@@ -56,8 +56,8 @@ class TemplateSeeder(
         val endIndex: Int? = null,
     )
 
-    suspend fun seed(template: Template, name: String): String {
-        val graphId = graphRepository.create(name.ifBlank { template.defaultName })
+    suspend fun seed(template: Template, name: String, categoryId: String? = null): String {
+        val graphId = graphRepository.create(name.ifBlank { template.defaultName }, categoryId)
         return when (template) {
             Template.BLANK -> graphId
             Template.GENSHIN -> {

@@ -1,4 +1,4 @@
-package com.diy.relgraph.ui.timeline
+﻿package com.diy.relgraph.ui.timeline
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -36,9 +36,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.diy.relgraph.data.entity.TimePoint
 import com.diy.relgraph.ui.components.DragReorderList
 import com.diy.relgraph.ui.components.RelConfirmDialog
+import com.diy.relgraph.ui.components.RelDialog
+import com.diy.relgraph.ui.components.RelIconButton
 import com.diy.relgraph.ui.components.RelPrimaryButton
 import com.diy.relgraph.ui.components.RelScreen
 import com.diy.relgraph.ui.components.RelTextField
+import com.diy.relgraph.ui.components.RelSecondaryButton
 import com.diy.relgraph.ui.components.RelTextButton
 import com.diy.relgraph.ui.localContainer
 import com.diy.relgraph.ui.theme.RelTheme
@@ -59,9 +62,12 @@ fun TimelineScreen(graphId: String, onBack: () -> Unit) {
         title = "时间轴设置",
         onBack = onBack,
         actions = {
-            IconButton(onClick = { showAdd = true }) {
-                Icon(Icons.Outlined.Add, contentDescription = "添加时间点", tint = colors.accent)
-            }
+            RelIconButton(
+                icon = Icons.Outlined.Add,
+                contentDescription = "添加时间点",
+                onClick = { showAdd = true },
+                tint = colors.accent,
+            )
         },
     ) { innerPadding ->
         Column(
@@ -119,19 +125,18 @@ fun TimelineScreen(graphId: String, onBack: () -> Unit) {
                             placeholder = "时间点名称",
                             modifier = Modifier.weight(1f),
                         )
-                        IconButton(onClick = { deleteTarget = point }) {
-                            Icon(
-                                imageVector = Icons.Outlined.DeleteOutline,
-                                contentDescription = "删除时间点",
-                                tint = colors.textTertiary,
-                            )
-                        }
+                        RelIconButton(
+                            icon = Icons.Outlined.DeleteOutline,
+                            contentDescription = "删除时间点",
+                            onClick = { deleteTarget = point },
+                            tint = colors.textTertiary,
+                        )
                     }
                 }
             }
 
             Spacer(Modifier.height(8.dp))
-            RelTextButton(text = "添加时间点", onClick = { showAdd = true })
+            RelSecondaryButton(text = "添加时间点", onClick = { showAdd = true })
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -165,31 +170,23 @@ fun TimelineScreen(graphId: String, onBack: () -> Unit) {
 private fun AddTimePointDialog(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     val colors = RelTheme.colors
     var label by remember { mutableStateOf("") }
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            color = colors.surface,
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, colors.line),
-        ) {
-            Column(Modifier.padding(24.dp)) {
-                Text("添加时间点", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
-                Spacer(Modifier.height(12.dp))
-                RelTextField(
-                    value = label,
-                    onValueChange = { label = it },
-                    placeholder = "例如：蒙德篇",
-                )
-                Spacer(Modifier.height(24.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Spacer(Modifier.weight(1f))
-                    RelTextButton(text = "取消", onClick = onDismiss)
-                    RelPrimaryButton(
-                        text = "添加",
-                        enabled = label.isNotBlank(),
-                        onClick = { onConfirm(label) },
-                    )
-                }
-            }
+    RelDialog(onDismissRequest = onDismiss) {
+        Text("添加时间点", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
+        Spacer(Modifier.height(12.dp))
+        RelTextField(
+            value = label,
+            onValueChange = { label = it },
+            placeholder = "例如：蒙德篇",
+        )
+        Spacer(Modifier.height(24.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.weight(1f))
+            RelTextButton(text = "取消", onClick = onDismiss)
+            RelPrimaryButton(
+                text = "添加",
+                enabled = label.isNotBlank(),
+                onClick = { onConfirm(label) },
+            )
         }
     }
 }

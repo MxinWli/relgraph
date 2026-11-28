@@ -11,6 +11,16 @@ data class Graph(
     @PrimaryKey val id: String,
     val name: String,
     val createdAt: Long,
+    /** 所属分类；为空表示「未分类」。 */
+    val categoryId: String? = null,
+)
+
+/** 图谱分类，只有一层。 */
+@Entity(tableName = "graph_category")
+data class GraphCategory(
+    @PrimaryKey val id: String,
+    val name: String,
+    val sortOrder: Int,
 )
 
 /** 有序时间点。图谱可以没有时间点，此时画布不显示时间滑块。 */

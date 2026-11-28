@@ -11,6 +11,15 @@ object ForceConstants {
     const val CLUSTER_RING_RADIUS = 165f
     const val CHILD_ANCHOR_RADIUS = 70f
 
+    // v1.1 阶段 7 第 8 项：泡泡物理
+    const val MEMBER_CENTROID_STRENGTH = 0.03f
+    const val CHILD_CENTROID_STRENGTH = 0.04f
+    const val PARENT_CENTROID_FOR_CHILD = 0.02f
+    const val ANCHOR_STRENGTH = 0.004f
+    const val PARENT_ONLY_PUSH = 0.02f
+    const val BUBBLE_RADIUS_PADDING = 38f
+    const val BUBBLE_OVERLAP_RATIO = 0.15f
+
     const val DAMPING = 0.78f
     const val ALPHA_DECAY = 0.994f
     const val MIN_ALPHA = 0.03f

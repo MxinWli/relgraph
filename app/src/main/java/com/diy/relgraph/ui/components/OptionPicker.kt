@@ -48,14 +48,14 @@ fun OptionPickerSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = RelTheme.colors
-    RelBottomSheet(onDismissRequest = onDismiss) {
+    RelDialog(onDismissRequest = onDismiss) {
         Text(
             text = "选择「$fieldName」",
             style = RelTheme.typography.titleMedium,
             color = colors.textPrimary,
         )
         Spacer(Modifier.height(12.dp))
-        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        Column {
             parents.forEach { parent ->
                 val selected = parent.id == selectedOptionId
                 Row(
@@ -134,13 +134,7 @@ fun TimeRangeDialog(
     val colors = RelTheme.colors
     var start by remember { mutableStateOf(startIndex) }
     var end by remember { mutableStateOf(endIndex) }
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        androidx.compose.material3.Surface(
-            color = colors.surface,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, colors.line),
-        ) {
-            Column(Modifier.padding(24.dp)) {
+    RelDialog(onDismissRequest = onDismiss) {
                 Text(title, style = RelTheme.typography.titleMedium, color = colors.textPrimary)
                 Spacer(Modifier.height(16.dp))
                 RelSectionLabel("出现")
@@ -199,7 +193,5 @@ fun TimeRangeDialog(
                         onClick = { onConfirm(start, end) },
                     )
                 }
-            }
-        }
     }
 }

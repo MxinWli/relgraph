@@ -14,10 +14,11 @@ import com.diy.relgraph.AppContainer
 import com.diy.relgraph.data.model.GraphData
 import com.diy.relgraph.domain.GraphFilter
 import com.diy.relgraph.domain.VisibilityRules
-import com.diy.relgraph.graph.ClusterLayout
+import com.diy.relgraph.graph.BubbleLayout
+import com.diy.relgraph.graph.BubbleStructure
+import com.diy.relgraph.graph.CameraState
 import com.diy.relgraph.graph.ForceLayout
 import com.diy.relgraph.graph.SpringEdge
-import com.diy.relgraph.graph.CameraState
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -47,20 +48,21 @@ class GraphViewModel(
     var selectedPersonId by mutableStateOf<String?>(null)
         private set
 
+    /** 人物展示页：只在已选中的人物被再次点击时打开。 */
+    var showPersonWindow by mutableStateOf(false)
+        private set
+
     var connectFromId by mutableStateOf<String?>(null)
-        private set
-
-    var showPersonCard by mutableStateOf(false)
-        private set
-
-    var showDetail by mutableStateOf(false)
         private set
 
     var showFilter by mutableStateOf(false)
         private set
 
     private var currentData: GraphData = GraphData()
-    private var anchors: Map<String, Offset> = emptyMap()
+    private var structure: BubbleStructure = BubbleStructure.EMPTY
+
+    /** 供画布绘制泡泡；数据变化时重建。 */
+    val bubbleStructure: BubbleStructure get() = structure
     private var springs: List<SpringEdge> = emptyList()
     private var dragging = false
 
@@ -83,9 +85,12 @@ class GraphViewModel(
         val visiblePersons = d.persons.filter { VisibilityRules.isPersonVisible(it, t, hasTime) }
         layout.sync(visiblePersons.map { it.id to Offset(it.x, it.y) })
         layout.resetAlpha()
-        anchors = ClusterLayout
-            .anchors(d.clusterField, d.options, visiblePersons, d.values)
-            .personAnchors
+        structure = BubbleLayout.structure(
+            field = d.clusterField,
+            options = d.options,
+            persons = visiblePersons,
+            values = d.values,
+        )
         springs = buildSprings(d, selectedPersonId)
     }
 
@@ -118,12 +123,19 @@ class GraphViewModel(
     fun onFrame(dtSeconds: Float) {
         if (layout.size() == 0) return
         if (!dragging && layout.isSettled()) return
-        layout.step(springs, anchors, dtSeconds * 60f)
+        layout.step(springs, structure, dtSeconds * 60f)
     }
 
     /** 页面用它决定是否继续请求帧；静止时可等待温度重置信号。 */
     fun isSettled(): Boolean = !dragging && layout.isSettled()
 
+    /**
+     * 点击画布上的节点：
+     * - 连线模式：返回 ConnectRequest；
+     * - 已选中同一个人：打开人物展示页；
+     * - 其他人：切换选中并居中；
+     * - 空白：由页面调用 clearSelection。
+     */
     fun onNodeTap(personId: String): ConnectRequest? {
         val from = connectFromId
         if (from != null) {
@@ -131,48 +143,40 @@ class GraphViewModel(
             connectFromId = null
             return ConnectRequest(from, personId)
         }
-        select(personId)
+        if (personId == selectedPersonId) {
+            showPersonWindow = true
+        } else {
+            select(personId)
+        }
         return null
     }
 
     fun select(personId: String) {
         selectedPersonId = personId
-        showPersonCard = true
-        showDetail = false
+        showPersonWindow = false
         layout.resetAlpha()
         springs = buildSprings(currentData, personId)
     }
 
     fun clearSelection() {
         selectedPersonId = null
-        showPersonCard = false
-        showDetail = false
+        showPersonWindow = false
         layout.resetAlpha()
         springs = buildSprings(currentData, null)
     }
 
+    fun closePersonWindow() {
+        showPersonWindow = false
+    }
+
     fun startConnect(fromId: String) {
-        // 先清除选中，避免整张图还为上一个选中人物保持淡化
+        // 先清除选中的淡化状态，再进入连线模式
         clearSelection()
         connectFromId = fromId
     }
 
     fun cancelConnect() {
         connectFromId = null
-    }
-
-    fun openDetail() {
-        showDetail = true
-        showPersonCard = false
-    }
-
-    fun closeDetail() {
-        showDetail = false
-        if (selectedPersonId != null) showPersonCard = true
-    }
-
-    fun closeCard() {
-        clearSelection()
     }
 
     fun openFilter() {

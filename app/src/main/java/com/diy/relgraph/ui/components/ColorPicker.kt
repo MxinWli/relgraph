@@ -69,11 +69,10 @@ fun ColorPickerSheet(
         hexInput = hex
     }
 
-    RelBottomSheet(onDismissRequest = onDismiss) {
+    RelDialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+                .fillMaxWidth(),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -133,7 +132,7 @@ fun ColorPickerSheet(
             }
 
             Spacer(Modifier.height(16.dp))
-            RelTextButton(
+            RelChip(
                 text = if (customOpen) "收起自定义" else "自定义颜色",
                 onClick = { customOpen = !customOpen },
             )

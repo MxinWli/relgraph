@@ -1,4 +1,4 @@
-package com.diy.relgraph.ui.field
+﻿package com.diy.relgraph.ui.field
 
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -43,6 +43,8 @@ import com.diy.relgraph.data.entity.Field
 import com.diy.relgraph.data.entity.FieldRole
 import com.diy.relgraph.ui.components.DragReorderList
 import com.diy.relgraph.ui.components.RelChip
+import com.diy.relgraph.ui.components.RelDialog
+import com.diy.relgraph.ui.components.RelIconButton
 import com.diy.relgraph.ui.components.RelConfirmDialog
 import com.diy.relgraph.ui.components.RelEmptyState
 import com.diy.relgraph.ui.components.RelPrimaryButton
@@ -82,9 +84,12 @@ fun FieldManageScreen(
         title = "字段管理",
         onBack = onBack,
         actions = {
-            IconButton(onClick = { showCreate = true }) {
-                Icon(Icons.Outlined.Add, contentDescription = "新建字段", tint = colors.accent)
-            }
+            RelIconButton(
+                icon = Icons.Outlined.Add,
+                contentDescription = "新建字段",
+                onClick = { showCreate = true },
+                tint = colors.accent,
+            )
         },
     ) { innerPadding ->
         if (fields.isEmpty()) {
@@ -222,32 +227,24 @@ private fun RolePickerDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = RelTheme.colors
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            color = colors.surface,
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, colors.line),
-        ) {
-            Column(Modifier.padding(24.dp)) {
-                Text("字段功能", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
-                Text(
-                    text = "边缘底色、聚拢、角标各最多一个字段。",
-                    style = RelTheme.typography.bodySmall,
-                    color = colors.textTertiary,
-                )
-                Spacer(Modifier.height(12.dp))
-                FieldRole.entries.forEach { role ->
-                    RelChip(
-                        text = role.label(),
-                        selected = field.role == role,
-                        onClick = { onSelect(role) },
-                        modifier = Modifier.padding(vertical = 4.dp),
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                RelTextButton(text = "取消", onClick = onDismiss)
-            }
+    RelDialog(onDismissRequest = onDismiss) {
+        Text("字段功能", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
+        Text(
+            text = "边缘底色、聚拢、角标各最多一个字段。",
+            style = RelTheme.typography.bodySmall,
+            color = colors.textTertiary,
+        )
+        Spacer(Modifier.height(12.dp))
+        FieldRole.entries.forEach { role ->
+            RelChip(
+                text = role.label(),
+                selected = field.role == role,
+                onClick = { onSelect(role) },
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
         }
+        Spacer(Modifier.height(12.dp))
+        RelTextButton(text = "取消", onClick = onDismiss)
     }
 }
 
@@ -259,43 +256,35 @@ private fun CreateFieldDialog(
     val colors = RelTheme.colors
     var name by remember { mutableStateOf("") }
     var role by remember { mutableStateOf(FieldRole.NONE) }
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            color = colors.surface,
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, colors.line),
-        ) {
-            Column(Modifier.padding(24.dp)) {
-                Text("新建字段", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
-                Spacer(Modifier.height(12.dp))
-                RelTextField(value = name, onValueChange = { name = it }, placeholder = "字段名称，如国家、元素")
-                Spacer(Modifier.height(16.dp))
-                RelSectionLabel("功能")
-                FieldRole.entries.forEach { item ->
-                    RelChip(
-                        text = item.label(),
-                        selected = role == item,
-                        onClick = { role = item },
-                        modifier = Modifier.padding(vertical = 4.dp),
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = "新建后会为该字段自动创建「未分类」选项，并给已有人物赋值。",
-                    style = RelTheme.typography.labelSmall,
-                    color = colors.textTertiary,
-                )
-                Spacer(Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Spacer(Modifier.weight(1f))
-                    RelTextButton(text = "取消", onClick = onDismiss)
-                    RelPrimaryButton(
-                        text = "创建",
-                        enabled = name.isNotBlank(),
-                        onClick = { onCreate(name, role) },
-                    )
-                }
-            }
+    RelDialog(onDismissRequest = onDismiss) {
+        Text("新建字段", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
+        Spacer(Modifier.height(12.dp))
+        RelTextField(value = name, onValueChange = { name = it }, placeholder = "字段名称，如国家、元素")
+        Spacer(Modifier.height(16.dp))
+        RelSectionLabel("功能")
+        FieldRole.entries.forEach { item ->
+            RelChip(
+                text = item.label(),
+                selected = role == item,
+                onClick = { role = item },
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = "新建后会为该字段自动创建「未分类」选项，并给已有人物赋值。",
+            style = RelTheme.typography.labelSmall,
+            color = colors.textTertiary,
+        )
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.weight(1f))
+            RelTextButton(text = "取消", onClick = onDismiss)
+            RelPrimaryButton(
+                text = "创建",
+                enabled = name.isNotBlank(),
+                onClick = { onCreate(name, role) },
+            )
         }
     }
 }

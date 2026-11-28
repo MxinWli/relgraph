@@ -1,4 +1,4 @@
-package com.diy.relgraph.ui.nav
+﻿package com.diy.relgraph.ui.nav
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -16,7 +16,7 @@ import com.diy.relgraph.ui.field.FieldManageScreen
 import com.diy.relgraph.ui.graph.GraphScreen
 import com.diy.relgraph.ui.list.GraphListScreen
 import com.diy.relgraph.ui.pending.PendingScreen
-import com.diy.relgraph.ui.person.PersonEditScreen
+import com.diy.relgraph.ui.person.PersonDetailScreen
 import com.diy.relgraph.ui.relation.RelationEditScreen
 import com.diy.relgraph.ui.theme.RelTheme
 import com.diy.relgraph.ui.timeline.TimelineScreen
@@ -72,7 +72,6 @@ fun AppNav() {
                 GraphScreen(
                     graphId = graphId,
                     onBack = { navController.popBackStack() },
-                    onAddPerson = { navController.navigate(Routes.personNew(graphId)) },
                     onEditPerson = { personId ->
                         navController.navigate(Routes.personEdit(graphId, personId))
                     },
@@ -94,12 +93,15 @@ fun AppNav() {
             ) { entry ->
                 val graphId = entry.arguments?.getString("graphId").orEmpty()
                 val personId = entry.arguments?.getString("personId").orEmpty()
-                PersonEditScreen(
+                PersonDetailScreen(
                     graphId = graphId,
                     personId = personId,
                     onBack = { navController.popBackStack() },
                     onEditRelation = { relationId ->
                         navController.navigate(Routes.relationEdit(graphId, relationId))
+                    },
+                    onNewRelation = { toId ->
+                        navController.navigate(Routes.relationNew(graphId, personId, toId))
                     },
                 )
             }

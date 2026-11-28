@@ -60,3 +60,15 @@
 - 第 4 项（新建图谱无法加时间轴）→ 没有时间点时画布底部显示「＋ 添加时间轴」；有时间点时滑块行右侧改为带文字的「时间轴」按钮；两者都进入时间轴设置页。实测空白图谱不经过其他页面即可添加 A/B/C 三个时间点并拖动滑块。
 - 本批新增 9 个单元测试（CameraState 4、ImageSampling 3、UnclassifiedRules 2），总数 53。
 - 阶段 7 第二批（第 5–9 项，界面改版/泡泡物理/图谱分类）按文档另开一次会话执行，本批未改动相关结构。
+
+## v1.1 阶段 7 第二批（第 5–9 项）
+
+- 第 5 项（点击流程）→ 第一次点击只 `select()`（选中 + 居中 + 淡化无关），再次点击已选中的 id 才把 `showPersonWindow=true`；点空白 `clearSelection()`。拖动只设置 `dragging`，不碰选中。浮窗里点关系人物调用 `select(otherId)`，`select()` 会关闭浮窗，所以“关闭并选中/居中对方”是一处逻辑。
+- 第 6 项（详情页合并）→ 删除 `PersonEditScreen/PersonEditViewModel`，新增 `PersonDetailScreen/PersonDetailViewModel`。详情页不做草稿，名字/备注/个人字段每次输入直接写库，头像裁剪确认、完整图导入、字段选择、颜色、时间范围、关系删除也即时写库；没有保存按钮。空名字不写库，避免把名字保存成空串。
+- 第 7 项（按钮/布局）→ `RelDialog` 统一 88% 宽、20dp 圆角、40% 遮罩（用 `DialogWindowProvider.window.setDimAmount(0.4f)`，因为 `DialogProperties` 不暴露 dimAmount）。所有页面移除 `RelBottomSheet`。画布顶部用 `RelTopBar`，底部 `GraphToolbar` 用图标 + 文字；`RelIconButton` 外层 48dp 可点、内层 40dp 可见；`RelChip` 可点击时描边、选中 accent 实心；`RelClickableRow` 行尾 `›`。
+- 第 8 项（泡泡物理）→ 新增 `BubbleLayout`（纯数据结构 + 半径/圆心/锚点）与 `BubblePhysics`（同层碰撞、父选项独占成员外推），`ForceLayout.step` 改为接收 `BubbleStructure`：成员向实时重心牵引，子组额外向父组牵引，锚点只做弱定位；节点碰撞之后执行泡泡碰撞。同层目标距离用 `rA + rB - 0.15*min`，并显式不小于 `max(rA, rB)`；位移权重 `countB/(countA+countB)` 与 `countA/(countA+countB)`，人多的动得少。被拖动节点从位移集合里排除。泡泡还在动时把 `alpha` 保持在 0.11，避免约束未收敛就停止刷新。
+- 第 8 项边界：父/子圆用同一个“最大距离 + 38dp”公式，只有一个子成员且没有父选项独占成员时父子圆会重合/相切；要让子圆严格包在父圆内需要额外放大父圆，会偏离文档公式，故按公式保留，真机上多成员时视觉正常。
+- 第 9 项（分类）→ `GraphCategory` 单独表，`graph.categoryId` 可空；Room v2 用 `ALTER TABLE` 加列 + 建分类表。没有加外键：删除分类时仓库事务里先 `graph.categoryId = NULL` 再删分类，避免 SQLite 迁移里无法安全加 FK。列表顶部横向标签栏 + 「管理」居中对话框；新建/重命名/删除都在管理弹窗里完成，删除分类会把其中图谱归到未分类。
+- 镜头适配：`GraphScreen.fitBubbles()` 把气泡圆的 `center ± (radius + 36dp)` 并入节点包围盒，再调 `CameraState.fitBounds`，否则气泡和标签会被裁掉；首次进入 1.2 秒后再适配一次，等物理基本稳定。
+- Kotlin 增量编译在“非 ASCII 项目路径 + Gradle ASCII 联接”下会报不同根路径 → `gradle.properties` 设 `kotlin.incremental=false`，脚本不再偶发失败。
+- 本批新增 14 个单元测试（BubbleLayout 6、BubblePhysics 8），总数 67；模板图谱与 ImgTest 上验证了父子泡泡、父选项独占成员外推、点击流程、详情页即时保存、分类迁移。

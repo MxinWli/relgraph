@@ -2,6 +2,9 @@ package com.diy.relgraph.ui.list
 
 import android.content.Context
 import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -9,6 +12,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.diy.relgraph.AppContainer
 import com.diy.relgraph.data.dao.GraphSummary
+import com.diy.relgraph.data.entity.GraphCategory
 import com.diy.relgraph.util.TemplateSeeder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -16,9 +20,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 
 class GraphListViewModel(
     private val container: AppContainer,
@@ -28,6 +29,16 @@ class GraphListViewModel(
     val summaries: StateFlow<List<GraphSummary>> = container.graphRepository
         .observeSummaries()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val categories: StateFlow<List<GraphCategory>> = container.graphRepository
+        .observeCategories()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * 当前分类标签：null = 全部，"unclassified" = 未分类，其余为分类 id。
+     */
+    var selectedFilter by mutableStateOf<String?>(null)
+        private set
 
     var busy by mutableStateOf(false)
         private set
@@ -39,10 +50,15 @@ class GraphListViewModel(
         message = null
     }
 
+    fun selectFilter(filter: String?) {
+        selectedFilter = filter
+    }
+
     fun create(name: String, template: TemplateSeeder.Template) {
         viewModelScope.launch {
             busy = true
-            runCatching { container.templateSeeder.seed(template, name) }
+            val categoryId = selectedFilter?.takeIf { it != UNCLASSIFIED }
+            runCatching { container.templateSeeder.seed(template, name, categoryId) }
                 .onSuccess { message = "已创建「${name.ifBlank { template.defaultName }}」" }
                 .onFailure { message = "创建失败：${it.message}" }
             busy = false
@@ -56,11 +72,44 @@ class GraphListViewModel(
         }
     }
 
+    fun moveToCategory(graphId: String, categoryId: String?) {
+        viewModelScope.launch {
+            runCatching { container.graphRepository.moveToCategory(graphId, categoryId) }
+                .onSuccess { message = "已移动" }
+                .onFailure { message = "移动失败：${it.message}" }
+        }
+    }
+
     fun delete(graphId: String) {
         viewModelScope.launch {
             runCatching { container.graphRepository.delete(graphId) }
                 .onSuccess { message = "已删除图谱" }
                 .onFailure { message = "删除失败：${it.message}" }
+        }
+    }
+
+    fun createCategory(name: String) {
+        viewModelScope.launch {
+            runCatching { container.graphRepository.createCategory(name) }
+                .onFailure { message = "新建分类失败：${it.message}" }
+        }
+    }
+
+    fun renameCategory(categoryId: String, name: String) {
+        viewModelScope.launch {
+            runCatching { container.graphRepository.renameCategory(categoryId, name) }
+                .onFailure { message = "重命名分类失败" }
+        }
+    }
+
+    fun deleteCategory(categoryId: String) {
+        viewModelScope.launch {
+            runCatching { container.graphRepository.deleteCategory(categoryId) }
+                .onSuccess {
+                    if (selectedFilter == categoryId) selectedFilter = null
+                    message = "分类已删除，其中的图谱回到未分类"
+                }
+                .onFailure { message = "删除分类失败：${it.message}" }
         }
     }
 
@@ -93,6 +142,8 @@ class GraphListViewModel(
     }
 
     companion object {
+        const val UNCLASSIFIED = "unclassified"
+
         fun factory(container: AppContainer, context: Context): ViewModelProvider.Factory =
             viewModelFactory {
                 initializer { GraphListViewModel(container, context) }

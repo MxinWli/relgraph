@@ -1,4 +1,4 @@
-package com.diy.relgraph.graph
+﻿package com.diy.relgraph.graph
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -22,7 +22,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
-import com.diy.relgraph.data.model.GraphData
+
 import kotlin.math.abs
 
 /**
@@ -32,7 +32,7 @@ import kotlin.math.abs
 @Composable
 fun GraphCanvas(
     visuals: GraphVisuals,
-    data: GraphData,
+    structure: BubbleStructure,
     camera: CameraState,
     layout: ForceLayout,
     selectedId: String?,
@@ -161,14 +161,8 @@ fun GraphCanvas(
             val positionMap = HashMap<String, Offset>(layout.size() * 2)
             layout.nodes().forEach { node -> positionMap[node.id] = node.position }
 
-            if (data.clusterField != null) {
-                val clusters = ClusterLayout.circles(
-                    field = data.clusterField,
-                    options = data.options,
-                    persons = data.persons.filter { it.id in visuals.visiblePersonIds },
-                    values = data.values,
-                    positions = positionMap,
-                )
+            if (structure.groups.isNotEmpty()) {
+                val clusters = BubbleLayout.circles(structure, positionMap)
                 with(NodeRenderer) {
                     drawClusters(clusters, camera, palette, textMeasurer)
                 }
