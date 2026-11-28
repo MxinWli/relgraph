@@ -1,6 +1,7 @@
 ﻿package com.diy.relgraph.graph
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
@@ -38,8 +39,11 @@ class ForceLayout {
 
     private val nodes = LinkedHashMap<String, ForceNode>()
 
-    /** 温度：拖动、选中、数据变化时重置为 1，每帧乘 0.994，下限 0.03。 */
-    var alpha: Float = 1f
+    /**
+     * 温度：拖动、选中、数据变化时重置为 1，每帧乘 0.994，下限 0.03。
+     * 必须是 Compose state：GraphScreen 用 snapshotFlow 等它重置来唤醒已停止的帧循环。
+     */
+    var alpha by mutableFloatStateOf(1f)
         private set
 
     /** 供 Canvas 在绘制阶段读取，用来触发重绘而不触发整页重组。 */

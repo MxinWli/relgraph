@@ -86,3 +86,9 @@
 - 标签与节点名仍可能重叠（尤其 3–4 个字的四字名在半径 114dp 的 4 人泡泡里），文档没有给名字避让规则，未额外引入；节点碰撞间距从 76dp 调到 96dp 以缓解。
 - 性能：硬约束下速度可能永远不接近 0，原来的 `isSettled()` 会一直请求帧。现在用「连续 45 帧位置变化 <0.2dp」判断静止，另加 3 秒上限，空闲 CPU 从 70%+ 降到 0%；代价是极端情况下动画会在 3 秒时定格，选中/拖动/数据变化会重新启动。
 - 测试：新增 `BubblePhysicsTest` 的半径、成员约束、外人推出、父选项推出、固定节点等用例，新增 `ForceLayoutTest` 验证跨组弹簧 0.3；总数 71，全部通过。
+
+## v1.2.1 聚拢静止后拖动失效
+
+- 问题不是受力或约束，而是帧循环的唤醒信号：`GraphScreen` 在静止时 `snapshotFlow { viewModel.layout.alpha }.first { it > 0.5f }`，但 `alpha` 当时是普通 `Float`，`snapshotFlow` 只在订阅时读一次，之后 `resetAlpha()` 写 1 不会通知。于是帧循环停在等待里；`frame` 是 `mutableIntStateOf`，Canvas 仍会重绘，所以被拖节点跟着手指走，其他节点不动。重进图谱会新建循环、初始 alpha 为 1，所以「恢复正常」。
+- 修复：`alpha` 改为 `mutableFloatStateOf(1f)`，其他逻辑（衰减、下限、`isSettled`）不变；在声明处加注释，防止以后又改回普通字段。
+- 这类问题 JVM 单测覆盖不到（依赖 Compose 快照唤醒），用模拟器复现 + 日志确认：修复前 dragStart 后没有 frame 日志，修复后有 `wake alpha=1.0` 和后续帧；同时空闲 CPU 仍为 0%。
