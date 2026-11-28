@@ -1,4 +1,4 @@
-﻿# 关系图谱（Android）· v1.2
+﻿# 关系图谱（Android）· v1.3
 
 个人使用、纯本地、单机的「通用关系图谱编辑器」。每张图谱由人物、连线、自定义字段组成，以力导向网状图展示；分类、颜色、聚拢方式全部由用户自定义。
 
@@ -6,6 +6,7 @@
 - v1.1：按新版开发说明完成阶段 7 两批——第一批修四个 bug（拖动、选图、子选项、时间轴入口），第二批做体验改版（点击流程、详情页合并、弹出层、按钮布局、泡泡物理、图谱分类）。
 - v1.2：按开发说明 (2) 重做聚拢泡泡：半径只由人数决定、成员约束在泡泡内、外人推出、子泡泡包在父泡泡内、同层 10% 挤压、跨组连线减弱。
 - v1.2.1：修复聚拢动画静止后拖动只移动被拖节点的问题（alpha 唤醒信号）。
+- v1.3：创建图谱的模板支持自定义——可把现有图谱保存为模板、删除模板；新增电脑一键运行脚本。
 
 - 技术栈：Kotlin + Jetpack Compose + Material 3，Room，Coroutines/Flow，MVVM，Navigation Compose，kotlinx.serialization，Coil
 - minSdk 26 / targetSdk 34 / AGP 8.5.2 / Gradle 8.9 / Kotlin 2.0.20 / KSP（Room）
@@ -20,13 +21,15 @@
 | 阶段 7 第二批 | 第 5–9 项已完成并验证 |
 | v1.2 聚拢泡泡 | 按 4.4/4.5 重做并验证 |
 | v1.2.1 拖动修复 | 静止后拖动恢复整组牵引 |
-| `:app:assembleDebug` | 通过，APK 约 17.9 MB（debug 含 Compose tooling） |
+| v1.3 自定义模板 | 保存/创建/删除模板，含图片快照 |
+| v1.3 电脑运行 | `启动电脑版.bat` 一键启动模拟器并安装 |
+| `:app:assembleDebug` | 通过，APK 约 17.8 MB（debug 含 Compose tooling） |
 | `:app:testDebugUnitTest` | 71 个 JVM 单元测试全部通过 |
 | 业务规则 R1–R14 | 全部落在 `domain/` 纯函数，并有单元测试覆盖 |
 | 深色 / 浅色主题 | 均已实现，颜色只在 `ui/theme/Theme.kt` 定义 |
 | 运行时冒烟 | 已在 Pixel 6 / API 34 模拟器（1080×2400）安装运行并走通核心流程 |
 
-安装包路径：`app/build/outputs/apk/debug/app-debug.apk`
+安装包路径：`app/build/outputs/apk/debug/app-debug.apk`；电脑一键运行还会复制到 `dist/relgraph-debug.apk`。
 
 ## 界面截图
 
@@ -38,7 +41,7 @@
 | --- | --- |
 | ![画布](docs/screenshot-bubbles.png) | ![深色画布](docs/screenshot-canvas-dark.png) |
 
-截图来自模拟器实际运行（v1.1，部分为冒烟测试数据）。
+截图来自模拟器实际运行（v1.1–v1.3，部分为冒烟测试数据）。
 
 ## 版本管理（Git）
 
@@ -70,6 +73,28 @@ git push -u origin main
 ```
 
 3. 认证：HTTPS 需要 Personal Access Token（GitHub 密码已不能用于 push），或改用 SSH；也可以在 Android Studio 里登录 GitHub 后通过 `Git → Push` 推送。推送成功后，网页上就能看到每次提交和 diff。
+
+## 在电脑上运行（推荐先这样验收）
+
+双击项目根目录的 **`启动电脑版.bat`**。脚本会自动：
+
+1. 检查/启动一个有窗口的 Android 模拟器（默认 AVD `relgraph`；如果当前模拟器是无窗口模式，会重启成可见窗口）；
+2. 调用 `scripts/build.ps1` 构建 debug APK；
+3. 安装并打开 App；
+4. 把 APK 复制到 `dist\relgraph-debug.apk`。
+
+首次启动模拟器需要 1–2 分钟。命令行用法：
+
+```powershell
+.\scripts\run-pc.ps1              # 有窗口，构建+安装+启动
+.\scripts\run-pc.ps1 -NoBuild     # 不重新构建，直接安装现有 APK
+.\scripts\run-pc.ps1 -Headless    # 无窗口（自动化）
+.\scripts\run-pc.ps1 -RestartEmulator  # 强制重启为有窗口模拟器
+```
+
+电脑上验收满意后，把 `dist\relgraph-debug.apk` 传到手机，允许「安装未知应用」即可安装。电脑和手机跑的是同一份 APK。
+
+> 这里没有做 Windows 原生版：UI 是 Jetpack Compose，最省事且效果一致的方案是用 Android 模拟器直接跑同一 APK。
 
 ## 快速开始
 
@@ -106,7 +131,8 @@ Android Studio：直接打开项目根目录，Sync 后运行 `app`。
 
 ## 功能清单
 
-- **图谱列表**：新建（空白 / 原神示例 / 九子夺嫡示例）、重命名、删除、导出 zip、导入 zip。
+- **图谱列表**：新建、重命名、删除、导出 zip、导入 zip；分类标签栏与「管理」弹窗。
+- **模板**：内置空白 / 原神示例 / 九子夺嫡示例；「我的模板」可把现有图谱保存为模板（含图片），也可删除自定义模板；从模板创建时可另填名称并归入当前分类。
 - **画布**：自绘力导向图；单指平移、双指缩放（0.3–3×）、拖节点松手保存、点击选中并居中、再次点击弹出人物浮窗、连线模式、底部时间滑块、四项文字工具栏、容器式聚拢泡泡（半径按人数公式、成员约束、外人推出、父子嵌套）。
 - **字段体系**：两级选项树、字段拖动排序、未分类机制、选项颜色/角标图标、筛选、⚠ 与待处理清单、字段功能（边缘底色 / 聚拢 / 角标）及占用替换确认。
 - **人物**：名字、圆形裁剪头像、完整图、两级字段取值、个人字段、备注、出现时间、边缘色（来源提示 + 恢复默认）、连线列表、删除（级联清图片）。
@@ -128,6 +154,7 @@ Android Studio：直接打开项目根目录，Sync 后运行 `app`。
 | 7 第一批 | 拖动 1:1、选图健壮性、子选项分配、时间轴入口 | `graph/CameraState.kt`, `util/ImageStore.kt`, `domain/UnclassifiedRules.kt`, `ui/graph/GraphScreen.kt` | ✅ |
 | 7 第二批 | 点击流程、详情页合并、弹出层、按钮布局、泡泡物理、图谱分类 | `ui/graph/`, `ui/person/PersonDetail*`, `ui/components/Common.kt`, `graph/Bubble*`, `ui/list/` | ✅ |
 | v1.2 | 聚拢泡泡容器化：人数公式、成员约束、外人推出、父子嵌套、同层挤压 | `graph/BubbleLayout.kt`, `graph/BubblePhysics.kt`, `graph/ForceLayout.kt`, `graph/NodeRenderer.kt` | ✅ |
+| v1.3 | 自定义模板（zip 快照、含图片）与电脑一键运行 | `data/entity/GraphTemplate.kt`, `data/repository/TemplateRepository.kt`, `ui/list/`, `scripts/run-pc.ps1` | ✅ |
 
 具体测试覆盖：见 `app/src/test/java/com/diy/relgraph/domain/`（`UnclassifiedRulesTest`、`ColorRulesTest`、`FilterRulesTest`、`VisibilityRulesTest`、`FieldRulesTest`、`CascadeRulesTest`），以及 `graph/CameraStateTest`、`graph/BubbleLayoutTest`、`graph/BubblePhysicsTest`、`graph/ForceLayoutTest`、`util/ImageSamplingTest`。
 
@@ -237,6 +264,8 @@ app/src/main/java/com/diy/relgraph/
 - 阶段 7 第二批专项验证：首次点击选中/居中、第二次点击弹出浮窗；浮窗关系人物可选中并居中；详情页改名即时生效、无保存按钮；筛选/选项/分类管理均为居中弹窗；画布顶部仅返回/名称/⚠、底部四项文字工具栏；Mond 父泡泡内出现 Witch 子泡泡，只选 Mond 的新人物被推到子泡泡外；分类新建/移动/筛选/删除后图谱回到未分类；旧数据库升级到 v2 后图谱正常。
 - v1.2 专项验证：原神模板上四个国家泡泡互不包含、成员都在各自泡泡内、标签不被节点盖住；ImgTest 上 Mond 父泡泡包住 Witch 子泡泡，只选 Mond 的新人物留在父泡泡、子泡泡外；拖动成员时同组其他成员跟随、泡泡整体移动；空闲 CPU 0%。
 - v1.2.1 回归验证：添加人物 → 回到画布 → 等静止（CPU 0%）→ 拖动「琴」，「温迪/迪卢克/新人物」继续跟随；重复静止/拖动仍正常。
+- v1.3 模板验证：从 ImgTest 保存 MyTpl → 模板列表出现 → 用 MyTpl 创建 FromTpl（4 人物）→ 删除 MyTpl 后 FromTpl 仍在；旧 v2 数据库升级到 v3 正常。
+- 电脑脚本验证：`run-pc.ps1 -Headless -NoBuild` 复用模拟器、安装启动成功，并生成 `dist/relgraph-debug.apk`。
 
 仍需真机手动确认：HEIC（模拟器照片选择器不显示 HEIC 缩略图，代码走系统 `ImageDecoder`）、导入导出（SAF 交互）。首次安装请对照 `docs/手动验收清单.md` 逐项验证（约 20 分钟）。
 
@@ -252,3 +281,4 @@ app/src/main/java/com/diy/relgraph/
 - `CHANGELOG.md`：人类可读的版本记录（v1.0 / v1.1）
 - `docs/手动验收清单.md`：真机/模拟器验收步骤
 - `docs/迭代路线.md`：后续候选需求、改动点与验收标准
+- `启动电脑版.bat` / `scripts/run-pc.ps1`：电脑一键启动模拟器、构建、安装并导出手机 APK

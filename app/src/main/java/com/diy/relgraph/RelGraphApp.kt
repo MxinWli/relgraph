@@ -1,4 +1,4 @@
-package com.diy.relgraph
+﻿package com.diy.relgraph
 
 import android.app.Application
 import android.content.Context
@@ -8,6 +8,7 @@ import com.diy.relgraph.data.repository.GraphDataLoader
 import com.diy.relgraph.data.repository.GraphRepository
 import com.diy.relgraph.data.repository.PersonRepository
 import com.diy.relgraph.data.repository.RelationRepository
+import com.diy.relgraph.data.repository.TemplateRepository
 import com.diy.relgraph.data.repository.TimelineRepository
 import com.diy.relgraph.util.ImageStore
 import com.diy.relgraph.util.ImportExport
@@ -29,6 +30,11 @@ class AppContainer(context: Context) {
     val personRepository: PersonRepository = PersonRepository(database, imageStore)
     val relationRepository: RelationRepository = RelationRepository(database)
     val importExport: ImportExport = ImportExport(database, imageStore, graphDataLoader)
+    val templateRepository: TemplateRepository = TemplateRepository(
+        dao = database.graphTemplateDao(),
+        importExport = importExport,
+        graphRepository = graphRepository,
+    )
     val templateSeeder: TemplateSeeder = TemplateSeeder(
         graphRepository = graphRepository,
         fieldRepository = fieldRepository,

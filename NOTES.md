@@ -92,3 +92,14 @@
 - 问题不是受力或约束，而是帧循环的唤醒信号：`GraphScreen` 在静止时 `snapshotFlow { viewModel.layout.alpha }.first { it > 0.5f }`，但 `alpha` 当时是普通 `Float`，`snapshotFlow` 只在订阅时读一次，之后 `resetAlpha()` 写 1 不会通知。于是帧循环停在等待里；`frame` 是 `mutableIntStateOf`，Canvas 仍会重绘，所以被拖节点跟着手指走，其他节点不动。重进图谱会新建循环、初始 alpha 为 1，所以「恢复正常」。
 - 修复：`alpha` 改为 `mutableFloatStateOf(1f)`，其他逻辑（衰减、下限、`isSettled`）不变；在声明处加注释，防止以后又改回普通字段。
 - 这类问题 JVM 单测覆盖不到（依赖 Compose 快照唤醒），用模拟器复现 + 日志确认：修复前 dragStart 后没有 frame 日志，修复后有 `wake alpha=1.0` 和后续帧；同时空闲 CPU 仍为 0%。
+
+## v1.3 自定义模板与电脑运行
+
+- 自定义模板不另写一套序列化，而是直接复用阶段 6 的 `ImportExport.exportToBytes()`：模板表里存整张图谱 zip（`graph_template.zip` BLOB）。这样字段、两级选项、个人字段、连线、时间点、图片路径重写全都沿用已经验证过的导入导出逻辑，图片也被打进 zip，原图谱删除后模板仍可用。
+- 模板列表查询用投影 `GraphTemplateInfo(id,name,createdAt)`，不把 BLOB 读进列表内存；只有创建图谱时才按 id 取 zip。
+- 新建模板的来源是「现有图谱」，创建图谱的对话框里选一张；没有图谱时给出提示，不允许凭空生成模板（空白模板已由内置「空白」覆盖）。
+- 内置模板（空白/原神/九子夺嫡）是代码数据，不提供删除；只有「我的模板」有删除按钮和二次确认。删除模板只删模板表记录，已经创建的图谱不受影响。
+- 数据库 v2→v3 只新增 `graph_template` 表，不动现有表；迁移用 `CREATE TABLE`，旧图谱和分类不受影响。
+- 电脑运行没有做第二套 UI，而是复用同一 APK + Android 模拟器：`启动电脑版.bat` 调用 `scripts/run-pc.ps1`。脚本默认检查现有模拟器；如果当前是无窗口（`-no-window`）模式，会重启成有窗口模式，然后构建、安装、启动。`-Headless` 保留给自动化测试。
+- 脚本同时把 APK 复制到 `dist\relgraph-debug.apk`；手机安装只需传这个文件。构建仍走 `scripts/build.ps1` 的 ASCII 目录联接，中文项目路径不会让 Gradle 失败。
+- 未做：模板改名/导出模板文件；模板 BLOB 会随图片数量变大，个人使用规模可接受。

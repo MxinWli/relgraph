@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.diy.relgraph.data.dao.GraphSummary
+import com.diy.relgraph.data.dao.GraphTemplateInfo
 import com.diy.relgraph.data.entity.GraphCategory
 import com.diy.relgraph.ui.components.RelChip
 import com.diy.relgraph.ui.components.RelClickableRow
@@ -78,6 +80,7 @@ fun GraphListScreen(onOpenGraph: (String) -> Unit) {
         factory = GraphListViewModel.factory(container, context.applicationContext),
     )
     val graphs by viewModel.summaries.collectAsStateWithLifecycle()
+    val templates by viewModel.templates.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val colors = RelTheme.colors
 
@@ -211,11 +214,18 @@ fun GraphListScreen(onOpenGraph: (String) -> Unit) {
     if (showCreate) {
         CreateGraphDialog(
             categoryName = categories.firstOrNull { it.id == filter }?.name,
+            customTemplates = templates,
+            sourceGraphs = graphs,
             onDismiss = { showCreate = false },
-            onConfirm = { name, template ->
-                viewModel.create(name, template)
+            onCreate = { name, choice ->
+                when (choice) {
+                    is TemplateChoice.BuiltIn -> viewModel.create(name, choice.template)
+                    is TemplateChoice.Custom -> viewModel.createFromTemplate(name, choice.template.id)
+                }
                 showCreate = false
             },
+            onCreateTemplate = viewModel::createTemplate,
+            onDeleteTemplate = viewModel::deleteTemplate,
         )
     }
 
@@ -404,15 +414,29 @@ private fun GraphCard(
     }
 }
 
+private sealed interface TemplateChoice {
+    data class BuiltIn(val template: TemplateSeeder.Template) : TemplateChoice
+    data class Custom(val template: GraphTemplateInfo) : TemplateChoice
+}
+
 @Composable
 private fun CreateGraphDialog(
     categoryName: String?,
+    customTemplates: List<GraphTemplateInfo>,
+    sourceGraphs: List<GraphSummary>,
     onDismiss: () -> Unit,
-    onConfirm: (name: String, template: TemplateSeeder.Template) -> Unit,
+    onCreate: (name: String, choice: TemplateChoice) -> Unit,
+    onCreateTemplate: (name: String, sourceGraphId: String) -> Unit,
+    onDeleteTemplate: (templateId: String) -> Unit,
 ) {
     val colors = RelTheme.colors
     var name by remember { mutableStateOf("") }
-    var template by remember { mutableStateOf(TemplateSeeder.Template.BLANK) }
+    var choice by remember {
+        mutableStateOf<TemplateChoice>(TemplateChoice.BuiltIn(TemplateSeeder.Template.BLANK))
+    }
+    var showNewTemplate by remember { mutableStateOf(false) }
+    var deleteTarget by remember { mutableStateOf<GraphTemplateInfo?>(null) }
+
     RelDialog(onDismissRequest = onDismiss) {
         Text("新建图谱", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
         if (categoryName != null) {
@@ -426,10 +450,10 @@ private fun CreateGraphDialog(
         RelTextField(
             value = name,
             onValueChange = { name = it },
-            placeholder = template.defaultName,
+            placeholder = "图谱名称",
         )
         Spacer(Modifier.height(16.dp))
-        RelSectionLabel("从模板开始")
+        RelSectionLabel("选择模板")
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TemplateSeeder.Template.entries.forEach { item ->
                 RelChip(
@@ -438,22 +462,156 @@ private fun CreateGraphDialog(
                     } else {
                         " · ${templatePersonCount(item)} 人物"
                     },
-                    selected = template == item,
-                    onClick = { template = item },
+                    selected = choice == TemplateChoice.BuiltIn(item),
+                    onClick = { choice = TemplateChoice.BuiltIn(item) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
+
+        if (customTemplates.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            RelSectionLabel("我的模板")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                customTemplates.forEach { template ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        RelChip(
+                            text = template.name,
+                            selected = choice == TemplateChoice.Custom(template),
+                            onClick = { choice = TemplateChoice.Custom(template) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        RelIconButton(
+                            icon = Icons.Outlined.DeleteOutline,
+                            contentDescription = "删除模板",
+                            onClick = { deleteTarget = template },
+                            tint = colors.danger,
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        RelSecondaryButton(
+            text = "＋ 新建模板",
+            onClick = { showNewTemplate = true },
+            modifier = Modifier.fillMaxWidth(),
+        )
+
         Spacer(Modifier.height(24.dp))
+        Text(
+            text = "模板会保存图谱的字段、人物、连线、时间点和图片；之后可从这里新建或删除。",
+            style = RelTheme.typography.labelSmall,
+            color = colors.textTertiary,
+        )
+        Spacer(Modifier.height(8.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             RelPrimaryButton(
                 text = "创建",
-                onClick = { onConfirm(name.ifBlank { template.defaultName }, template) },
+                onClick = { onCreate(name, choice) },
+            )
+        }
+    }
+
+    if (showNewTemplate) {
+        NewTemplateDialog(
+            graphs = sourceGraphs,
+            onDismiss = { showNewTemplate = false },
+            onConfirm = { templateName, sourceGraphId ->
+                onCreateTemplate(templateName, sourceGraphId)
+                showNewTemplate = false
+            },
+        )
+    }
+
+    deleteTarget?.let { target ->
+        RelConfirmDialog(
+            title = "删除模板",
+            message = "删除「${target.name}」后不可恢复；用它创建的图谱不受影响。",
+            confirmText = "删除",
+            danger = true,
+            onConfirm = {
+                onDeleteTemplate(target.id)
+                if (choice == TemplateChoice.Custom(target)) {
+                    choice = TemplateChoice.BuiltIn(TemplateSeeder.Template.BLANK)
+                }
+                deleteTarget = null
+            },
+            onDismiss = { deleteTarget = null },
+        )
+    }
+}
+
+@Composable
+private fun NewTemplateDialog(
+    graphs: List<GraphSummary>,
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, sourceGraphId: String) -> Unit,
+) {
+    val colors = RelTheme.colors
+    var name by remember { mutableStateOf("") }
+    var sourceId by remember { mutableStateOf<String?>(null) }
+
+    RelDialog(onDismissRequest = onDismiss) {
+        Text("新建模板", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
+        Text(
+            text = "把一张现有图谱保存为模板，包含字段、人物、连线、时间点和图片。",
+            style = RelTheme.typography.bodySmall,
+            color = colors.textTertiary,
+        )
+        Spacer(Modifier.height(16.dp))
+        RelTextField(
+            value = name,
+            onValueChange = { name = it },
+            placeholder = "模板名称",
+        )
+        Spacer(Modifier.height(16.dp))
+        RelSectionLabel("从哪张图谱复制")
+        if (graphs.isEmpty()) {
+            Text(
+                text = "还没有图谱，先创建一张再保存为模板。",
+                style = RelTheme.typography.bodySmall,
+                color = colors.textTertiary,
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            graphs.forEach { graph ->
+                RelClickableRow(
+                    onClick = { sourceId = graph.id },
+                ) {
+                    Text(
+                        text = graph.name,
+                        style = RelTheme.typography.bodyMedium,
+                        color = colors.textPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (sourceId == graph.id) {
+                        Text(
+                            text = "已选",
+                            style = RelTheme.typography.labelSmall,
+                            color = colors.accent,
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            RelPrimaryButton(
+                text = "保存模板",
+                enabled = name.isNotBlank() && sourceId != null,
+                onClick = {
+                    sourceId?.let { onConfirm(name, it) }
+                },
             )
         }
     }
 }
-
 @Composable
 private fun MoveCategoryDialog(
     categories: List<GraphCategory>,

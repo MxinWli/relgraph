@@ -1,4 +1,4 @@
-package com.diy.relgraph.ui.list
+﻿package com.diy.relgraph.ui.list
 
 import android.content.Context
 import android.net.Uri
@@ -12,6 +12,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.diy.relgraph.AppContainer
 import com.diy.relgraph.data.dao.GraphSummary
+import com.diy.relgraph.data.dao.GraphTemplateInfo
 import com.diy.relgraph.data.entity.GraphCategory
 import com.diy.relgraph.util.TemplateSeeder
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +29,10 @@ class GraphListViewModel(
 
     val summaries: StateFlow<List<GraphSummary>> = container.graphRepository
         .observeSummaries()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val templates: StateFlow<List<GraphTemplateInfo>> = container.templateRepository
+        .observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val categories: StateFlow<List<GraphCategory>> = container.graphRepository
@@ -62,6 +67,37 @@ class GraphListViewModel(
                 .onSuccess { message = "已创建「${name.ifBlank { template.defaultName }}」" }
                 .onFailure { message = "创建失败：${it.message}" }
             busy = false
+        }
+    }
+
+    /** 从自定义模板创建图谱。 */
+    fun createFromTemplate(name: String, templateId: String) {
+        viewModelScope.launch {
+            busy = true
+            val categoryId = selectedFilter?.takeIf { it != UNCLASSIFIED }
+            runCatching { container.templateRepository.createGraph(templateId, name, categoryId) }
+                .onSuccess { message = "已从模板创建「${name.ifBlank { "未命名图谱" }}」" }
+                .onFailure { message = "创建失败：${it.message}" }
+            busy = false
+        }
+    }
+
+    /** 把现有图谱存成自定义模板。 */
+    fun createTemplate(name: String, sourceGraphId: String) {
+        viewModelScope.launch {
+            busy = true
+            runCatching { container.templateRepository.createFromGraph(name, sourceGraphId) }
+                .onSuccess { message = "已保存模板「${name.ifBlank { "未命名模板" }}」" }
+                .onFailure { message = "保存模板失败：${it.message}" }
+            busy = false
+        }
+    }
+
+    fun deleteTemplate(templateId: String) {
+        viewModelScope.launch {
+            runCatching { container.templateRepository.delete(templateId) }
+                .onSuccess { message = "已删除模板" }
+                .onFailure { message = "删除模板失败：${it.message}" }
         }
     }
 

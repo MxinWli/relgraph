@@ -1,4 +1,4 @@
-package com.diy.relgraph.data.database
+﻿package com.diy.relgraph.data.database
 
 import androidx.room.Database
 import androidx.room.Room
@@ -11,6 +11,7 @@ import android.content.Context
 import com.diy.relgraph.data.dao.CategoryDao
 import com.diy.relgraph.data.dao.FieldDao
 import com.diy.relgraph.data.dao.GraphDao
+import com.diy.relgraph.data.dao.GraphTemplateDao
 import com.diy.relgraph.data.dao.PersonDao
 import com.diy.relgraph.data.dao.RelationDao
 import com.diy.relgraph.data.dao.TimePointDao
@@ -19,6 +20,7 @@ import com.diy.relgraph.data.entity.FieldOption
 import com.diy.relgraph.data.entity.FieldRole
 import com.diy.relgraph.data.entity.Graph
 import com.diy.relgraph.data.entity.GraphCategory
+import com.diy.relgraph.data.entity.GraphTemplate
 import com.diy.relgraph.data.entity.Person
 import com.diy.relgraph.data.entity.PersonCustomField
 import com.diy.relgraph.data.entity.PersonFieldValue
@@ -44,6 +46,7 @@ class Converters {
     entities = [
         Graph::class,
         GraphCategory::class,
+        GraphTemplate::class,
         TimePoint::class,
         Field::class,
         FieldOption::class,
@@ -52,13 +55,14 @@ class Converters {
         PersonCustomField::class,
         Relation::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun graphDao(): GraphDao
     abstract fun categoryDao(): CategoryDao
+    abstract fun graphTemplateDao(): GraphTemplateDao
     abstract fun timePointDao(): TimePointDao
     abstract fun fieldDao(): FieldDao
     abstract fun personDao(): PersonDao
@@ -79,9 +83,20 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v1.3：自定义模板（整张图谱 zip 快照）。 */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `graph_template` (" +
+                        "`id` TEXT NOT NULL, `name` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                        "`zip` BLOB NOT NULL, PRIMARY KEY(`id`))",
+                )
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }
