@@ -58,6 +58,22 @@ class GraphViewModel(
     var showFilter by mutableStateOf(false)
         private set
 
+    var showRelationFilter by mutableStateOf(false)
+        private set
+
+    var relationFilter by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    /** 100+ 人物时先显示分组总览，再下钻。 */
+    var overviewMode by mutableStateOf(false)
+        private set
+
+    /** 当前下钻到的父选项组；null 表示总览。 */
+    var focusGroupId by mutableStateOf<String?>(null)
+        private set
+
+    private var overviewInitialized = false
+
     /** 只看选中人物的一跳邻居。 */
     var focusOnly by mutableStateOf(false)
         private set
@@ -74,9 +90,39 @@ class GraphViewModel(
         viewModelScope.launch {
             data.collect { incoming ->
                 currentData = incoming
+                maybeEnableOverview(incoming)
                 applyData(incoming)
             }
         }
+    }
+
+    private fun maybeEnableOverview(d: GraphData) {
+        if (overviewInitialized || d.graph == null) return
+        overviewInitialized = true
+        overviewMode = d.clusterField != null && d.persons.size >= 24
+    }
+
+    fun enterOverview() {
+        overviewMode = true
+        focusGroupId = null
+        clearSelection()
+    }
+
+    fun exitOverview() {
+        overviewMode = false
+        focusGroupId = null
+        clearSelection()
+    }
+
+    fun enterGroup(groupId: String) {
+        overviewMode = true
+        focusGroupId = groupId
+        clearSelection()
+    }
+
+    fun closeGroup() {
+        focusGroupId = null
+        clearSelection()
     }
 
     private fun applyData(d: GraphData) {
@@ -208,6 +254,22 @@ class GraphViewModel(
 
     fun clearFilter() {
         filter = GraphFilter.EMPTY
+    }
+
+    fun openRelationFilter() {
+        showRelationFilter = true
+    }
+
+    fun closeRelationFilter() {
+        showRelationFilter = false
+    }
+
+    fun toggleRelationLabel(label: String) {
+        relationFilter = if (label in relationFilter) relationFilter - label else relationFilter + label
+    }
+
+    fun clearRelationFilter() {
+        relationFilter = emptySet()
     }
 
     fun setTime(index: Int) {

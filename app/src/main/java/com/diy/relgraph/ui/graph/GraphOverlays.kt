@@ -467,3 +467,45 @@ fun PersonSearchDialog(
         )
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun RelationFilterDialog(
+    labels: List<String>,
+    selected: Set<String>,
+    onToggle: (String) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = RelTheme.colors
+    RelDialog(onDismissRequest = onDismiss) {
+        Text("关系类型", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
+        Text(
+            text = "只显示选中的关系类型；不选表示全部。",
+            style = RelTheme.typography.bodySmall,
+            color = colors.textTertiary,
+        )
+        Spacer(Modifier.height(12.dp))
+        if (labels.isEmpty()) {
+            Text("这张图谱还没有带名字的关系。", style = RelTheme.typography.bodySmall, color = colors.textTertiary)
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            labels.forEach { label ->
+                RelChip(
+                    text = label,
+                    selected = label in selected,
+                    onClick = { onToggle(label) },
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            RelTextButton(text = "清除", onClick = onClear)
+            Spacer(Modifier.width(8.dp))
+            RelPrimaryButton(text = "完成", onClick = onDismiss)
+        }
+    }
+}

@@ -7,12 +7,16 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -46,8 +50,10 @@ import com.diy.relgraph.graph.ForceLayout
 import com.diy.relgraph.graph.CameraState
 import com.diy.relgraph.graph.GraphCanvas
 import com.diy.relgraph.graph.GraphMetrics
+import com.diy.relgraph.graph.GroupOverviewLayout
 import com.diy.relgraph.graph.GraphPalette
 import com.diy.relgraph.graph.GraphVisualsBuilder
+import com.diy.relgraph.ui.components.RelChip
 import com.diy.relgraph.ui.components.RelEmptyState
 import com.diy.relgraph.ui.components.RelIconButton
 import com.diy.relgraph.ui.components.RelTopBar
@@ -76,6 +82,15 @@ fun GraphScreen(
         factory = GraphViewModel.factory(container, graphId),
     )
     val data by viewModel.data.collectAsStateWithLifecycle()
+    val overview = remember(data, viewModel.timeIndex) {
+        GroupOverviewLayout.build(data, viewModel.timeIndex)
+    }
+    val focusGroup = overview?.groups?.firstOrNull { it.optionId == viewModel.focusGroupId }
+    val showOverview = viewModel.overviewMode &&
+        viewModel.focusGroupId == null &&
+        overview != null &&
+        overview.groups.size > 1
+    val onlyGroupIds = focusGroup?.memberIds?.toSet()
     val context = LocalContext.current
     var exportMenuOpen by remember { mutableStateOf(false) }
     var pendingPng by remember { mutableStateOf<ByteArray?>(null) }
@@ -161,7 +176,16 @@ fun GraphScreen(
         )
     }
 
-    val visuals = remember(data, viewModel.filter, viewModel.selectedPersonId, viewModel.timeIndex, palette, viewModel.focusOnly) {
+    val visuals = remember(
+        data,
+        viewModel.filter,
+        viewModel.selectedPersonId,
+        viewModel.timeIndex,
+        palette,
+        viewModel.focusOnly,
+        onlyGroupIds,
+        viewModel.relationFilter,
+    ) {
         GraphVisualsBuilder.build(
             data = data,
             filter = viewModel.filter,
@@ -170,6 +194,8 @@ fun GraphScreen(
             palette = palette,
             imageStore = container.imageStore,
             focusOnly = viewModel.focusOnly,
+            onlyPersonIds = onlyGroupIds,
+            allowedRelationLabels = viewModel.relationFilter,
         )
     }
 
@@ -219,8 +245,8 @@ fun GraphScreen(
         didFit = true
     }
 
-    val displayStructure = remember(data, visuals.visiblePersonIds, viewModel.bubbleStructure, viewModel.focusOnly) {
-        if (viewModel.focusOnly) {
+    val displayStructure = remember(data, visuals.visiblePersonIds, viewModel.bubbleStructure, viewModel.focusOnly, viewModel.focusGroupId) {
+        if (viewModel.focusOnly || viewModel.focusGroupId != null) {
             BubbleLayout.structure(
                 field = data.clusterField,
                 options = data.options,
@@ -246,14 +272,42 @@ fun GraphScreen(
         }
     }
 
+    // 下钻到某个组时，把镜头适配到该组成员
+    LaunchedEffect(focusGroup?.optionId) {
+        val group = focusGroup ?: return@LaunchedEffect
+        delay(250)
+        val ids = group.memberIds.toSet()
+        val nodes = viewModel.layout.nodes().filter { it.id in ids }
+        if (nodes.isEmpty()) return@LaunchedEffect
+        var left = nodes.minOf { it.x } - GraphMetrics.NODE_RADIUS
+        var top = nodes.minOf { it.y } - GraphMetrics.NODE_RADIUS
+        var right = nodes.maxOf { it.x } + GraphMetrics.NODE_RADIUS
+        var bottom = nodes.maxOf { it.y } + GraphMetrics.NODE_RADIUS
+        viewModel.camera.fitBounds(
+            bounds = ForceLayout.RectF(left, top, right, bottom),
+            paddingPx = with(density) { 24.dp.toPx() },
+            nodeRadius = GraphMetrics.NODE_RADIUS,
+        )
+    }
+    LaunchedEffect(overview, viewModel.focusGroupId) {
+        if (viewModel.focusGroupId != null && focusGroup == null) {
+            viewModel.closeGroup()
+        }
+    }
     val pendingCount = data.pendingItems().size
     val connectFromPerson = data.person(viewModel.connectFromId)
     val selectedPerson = data.person(viewModel.selectedPersonId)
 
     Column(modifier = Modifier.fillMaxSize()) {
+        BackHandler(enabled = viewModel.focusGroupId != null) {
+            viewModel.closeGroup()
+        }
+
         RelTopBar(
             title = data.graph?.name ?: "图谱",
-            onBack = onBack,
+            onBack = {
+                if (viewModel.focusGroupId != null) viewModel.closeGroup() else onBack()
+            },
             actions = {
                 if (pendingCount > 0) {
                     PendingButton(count = pendingCount, onClick = onPending)
@@ -269,6 +323,28 @@ fun GraphScreen(
                         onDismissRequest = { exportMenuOpen = false },
                         containerColor = colors.surface,
                     ) {
+                        if (overview != null && overview.groups.size > 1) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        when {
+                                            viewModel.focusGroupId != null -> "返回分组总览"
+                                            viewModel.overviewMode -> "人物视图"
+                                            else -> "分组总览"
+                                        },
+                                        color = colors.textPrimary,
+                                    )
+                                },
+                                onClick = {
+                                    exportMenuOpen = false
+                                    when {
+                                        viewModel.focusGroupId != null -> viewModel.closeGroup()
+                                        viewModel.overviewMode -> viewModel.exitOverview()
+                                        else -> viewModel.enterOverview()
+                                    }
+                                },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text("导出图片", color = colors.textPrimary) },
                             onClick = {
@@ -285,25 +361,34 @@ fun GraphScreen(
                                 }
                             },
                         )
-                        DropdownMenuItem(
-                            text = { Text("查找人物", color = colors.textPrimary) },
-                            onClick = {
-                                exportMenuOpen = false
-                                showSearch = true
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    if (viewModel.focusOnly) "显示全部人物" else "只看邻居",
-                                    color = colors.textPrimary,
-                                )
-                            },
-                            onClick = {
-                                exportMenuOpen = false
-                                viewModel.toggleFocusOnly()
-                            },
-                        )
+                        if (!showOverview) {
+                            DropdownMenuItem(
+                                text = { Text("查找人物", color = colors.textPrimary) },
+                                onClick = {
+                                    exportMenuOpen = false
+                                    showSearch = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (viewModel.focusOnly) "显示全部人物" else "只看邻居",
+                                        color = colors.textPrimary,
+                                    )
+                                },
+                                onClick = {
+                                    exportMenuOpen = false
+                                    viewModel.toggleFocusOnly()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("关系类型", color = colors.textPrimary) },
+                                onClick = {
+                                    exportMenuOpen = false
+                                    viewModel.openRelationFilter()
+                                },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text("导出 PDF", color = colors.textPrimary) },
                             onClick = {
@@ -325,33 +410,73 @@ fun GraphScreen(
             },
         )
 
+        if (focusGroup != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                RelChip(text = "← 总览", onClick = viewModel::closeGroup)
+                Text(
+                    text = "${focusGroup.label} · ${focusGroup.memberIds.size} 人",
+                    style = RelTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
+            }
+        }
+        if (!showOverview && viewModel.relationFilter.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                RelChip(
+                    text = "关系筛选 · ${viewModel.relationFilter.size} 类 ×",
+                    selected = true,
+                    onClick = viewModel::clearRelationFilter,
+                )
+            }
+        }
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            GraphCanvas(
-                visuals = visuals,
-                structure = displayStructure,
-                camera = viewModel.camera,
-                layout = viewModel.layout,
-                selectedId = viewModel.selectedPersonId,
-                palette = palette,
-                backgroundColor = colors.background,
-                onTapNode = { personId ->
-                    val request = viewModel.onNodeTap(personId)
-                    if (request != null) onNewRelation(request.fromId, request.toId)
-                },
-                onTapBlank = viewModel::clearSelection,
-                onDragStart = viewModel::onNodeDragStart,
-                onDragEnd = viewModel::onNodeDragEnd,
-                onDragFinished = {},
-            )
+            if (showOverview && overview != null) {
+                GroupOverviewCanvas(
+                    overview = overview,
+                    palette = palette,
+                    onGroupTap = viewModel::enterGroup,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                GraphCanvas(
+                    visuals = visuals,
+                    structure = displayStructure,
+                    camera = viewModel.camera,
+                    layout = viewModel.layout,
+                    selectedId = viewModel.selectedPersonId,
+                    palette = palette,
+                    backgroundColor = colors.background,
+                    onTapNode = { personId ->
+                        val request = viewModel.onNodeTap(personId)
+                        if (request != null) onNewRelation(request.fromId, request.toId)
+                    },
+                    onTapBlank = viewModel::clearSelection,
+                    onDragStart = viewModel::onNodeDragStart,
+                    onDragEnd = viewModel::onNodeDragEnd,
+                    onDragFinished = {},
+                )
+            }
 
-            if (connectFromPerson != null) {
+            if (!showOverview && connectFromPerson != null) {
                 ConnectBanner(
                     personName = connectFromPerson.name,
                     onCancel = viewModel::cancelConnect,
                 )
             }
 
-            if (data.persons.isEmpty() && data.graph != null) {
+            if (!showOverview && data.persons.isEmpty() && data.graph != null) {
                 Box(modifier = Modifier.align(Alignment.Center)) {
                     RelEmptyState(
                         title = "这张图谱还没有人物",
@@ -399,9 +524,26 @@ fun GraphScreen(
         )
     }
 
+    if (viewModel.showRelationFilter) {
+        val labels = data.relations
+            .map { it.label }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .sorted()
+        RelationFilterDialog(
+            labels = labels,
+            selected = viewModel.relationFilter,
+            onToggle = viewModel::toggleRelationLabel,
+            onClear = viewModel::clearRelationFilter,
+            onDismiss = viewModel::closeRelationFilter,
+        )
+    }
+
     if (showSearch) {
         PersonSearchDialog(
-            persons = data.persons,
+            persons = focusGroup?.let { group ->
+                data.persons.filter { it.id in group.memberIds }
+            } ?: data.persons,
             onSelect = { id ->
                 viewModel.select(id)
                 showSearch = false

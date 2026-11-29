@@ -71,10 +71,17 @@ object GraphVisualsBuilder {
         palette: GraphPalette,
         imageStore: ImageStore,
         focusOnly: Boolean = false,
+        onlyPersonIds: Set<String>? = null,
+        allowedRelationLabels: Set<String> = emptySet(),
     ): GraphVisuals {
         val hasTime = VisibilityRules.hasTimePoints(data.timePoints)
         val t = VisibilityRules.clampIndex(timeIndex, data.timePoints.size)
-        val visibleIds = VisibilityRules.visiblePersonIds(data.persons, t, hasTime)
+        val timeVisibleIds = VisibilityRules.visiblePersonIds(data.persons, t, hasTime)
+        val visibleIds = if (onlyPersonIds != null) {
+            timeVisibleIds.filter { it in onlyPersonIds }.toSet()
+        } else {
+            timeVisibleIds
+        }
         val dimmedIds = FilterRules.dimmedPersonIds(
             personIds = visibleIds.toList(),
             filter = filter,
@@ -146,8 +153,13 @@ object GraphVisualsBuilder {
             hasTimePoints = hasTime,
             persons = data.persons,
         )
+        val filteredRelations = if (allowedRelationLabels.isEmpty()) {
+            visibleRelations
+        } else {
+            visibleRelations.filter { it.label in allowedRelationLabels }
+        }
         val offsets = mutableMapOf<String, Float>()
-        RelationRules.groupByPair(visibleRelations).values.forEach { group ->
+        RelationRules.groupByPair(filteredRelations).values.forEach { group ->
             val sorted = group.sortedBy { it.id }
             val middle = (sorted.size - 1) / 2f
             sorted.forEachIndexed { index, relation ->
@@ -155,10 +167,11 @@ object GraphVisualsBuilder {
             }
         }
 
-        val shownRelations = if (focusOnly && selectedId != null) {
-            visibleRelations.filter { it.fromId in displayedIds && it.toId in displayedIds }
+        val restrictRelations = onlyPersonIds != null || (focusOnly && selectedId != null)
+        val shownRelations = if (restrictRelations) {
+            filteredRelations.filter { it.fromId in displayedIds && it.toId in displayedIds }
         } else {
-            visibleRelations
+            filteredRelations
         }
         val edges = shownRelations.map { relation ->
             val highlighted = selectedId != null &&
