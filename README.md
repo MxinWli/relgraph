@@ -315,16 +315,15 @@ app/src/main/java/com/diy/relgraph/
 
 仍需真机手动确认：HEIC（模拟器照片选择器不显示 HEIC 缩略图，代码走系统 `ImageDecoder`）、导入导出（SAF 交互）。首次安装请对照 `docs/手动验收清单.md` 逐项验证（约 20 分钟）。
 
-## 范围外（按文档第 7 节）
+## 范围外
 
 多选字段（仅预留结构）、云同步/协作、连线再连线、多图谱互相引用、树形/环形布局、自定义公式、三层以上子选项。
 
 ## 文档
 
-- `关系图谱 App 开发说明（Android） (1).md`：v1.1 开发说明（阶段 7 两批任务）
-- `关系图谱 App 开发说明（Android） (2).md`：v1.2 聚拢泡泡规则（4.4/4.5）
 - `NOTES.md`：文档未规定处的取舍（逐条记录，含 v1.1 两批与 v1.2 泡泡）
-- `CHANGELOG.md`：人类可读的版本记录（v1.0 – v2.0）
+- `CHANGELOG.md`：人类可读的版本记录（v1.0 – v2.2.1）
 - `docs/手动验收清单.md`：真机/模拟器验收步骤
 - `docs/迭代路线.md`：后续候选需求、改动点与验收标准
 - `启动电脑版.bat` / `scripts/run-pc.ps1`：电脑一键启动模拟器、构建、安装并导出手机 APK
+- GitHub 仓库：https://github.com/MxinWli/relgraph
