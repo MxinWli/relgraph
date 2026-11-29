@@ -124,8 +124,9 @@ object NodeRenderer {
         val start = fromScreen + dir * radiusPx + lateral
         val end = toScreen - dir * radiusPx + lateral
         val alpha = if (edge.dimmed) GraphMetrics.DIM_ALPHA else 1f
-        val color = edge.color.copy(alpha = edge.color.alpha * alpha)
-        val width = if (edge.highlighted) {
+        val baseColor = if (edge.selected) palette.accent else edge.color
+        val color = baseColor.copy(alpha = baseColor.alpha * alpha)
+        val width = if (edge.selected) {
             GraphMetrics.EDGE_SELECTED_WIDTH.dp.toPx()
         } else {
             GraphMetrics.EDGE_WIDTH.dp.toPx()
@@ -158,7 +159,7 @@ object NodeRenderer {
             com.diy.relgraph.data.entity.RelationDirection.NONE -> Unit
         }
 
-        if (edge.label.isNotBlank() && (showLabel || edge.highlighted || edge.count > 1)) {
+        if (edge.label.isNotBlank() && (edge.selected || edge.count > 1)) {
             drawEdgeLabel(
                 text = edge.label,
                 midpoint = Offset((start.x + end.x) / 2f, (start.y + end.y) / 2f) + lateral,

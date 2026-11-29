@@ -221,11 +221,11 @@ fun RelationEditScreen(
             }
 
             Column {
-                RelSectionLabel("备注")
+                RelSectionLabel("关系说明")
                 RelTextField(
                     value = viewModel.note,
                     onValueChange = { viewModel.note = it },
-                    placeholder = "写点说明",
+                    placeholder = "这段关系的背景、原因或备注",
                     singleLine = false,
                     minLines = 3,
                 )

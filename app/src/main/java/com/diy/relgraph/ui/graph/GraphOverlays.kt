@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,6 +42,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.diy.relgraph.data.entity.Person
+import com.diy.relgraph.data.entity.Relation
+import com.diy.relgraph.data.entity.RelationDirection
 import com.diy.relgraph.data.entity.TimePoint
 import com.diy.relgraph.data.model.GraphData
 import com.diy.relgraph.domain.ColorPalette
@@ -517,5 +520,61 @@ fun RelationFilterDialog(
             Spacer(Modifier.width(8.dp))
             RelPrimaryButton(text = "完成", onClick = onDismiss)
         }
+    }
+}
+
+@Composable
+fun RelationInfoDialog(
+    relations: List<Relation>,
+    data: GraphData,
+    onDismiss: () -> Unit,
+) {
+    val colors = RelTheme.colors
+    RelDialog(onDismissRequest = onDismiss) {
+        Text("关系", style = RelTheme.typography.titleMedium, color = colors.textPrimary)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = if (relations.size > 1) "这条线包含 ${relations.size} 条关系" else "点击连线查看说明",
+            style = RelTheme.typography.bodySmall,
+            color = colors.textTertiary,
+        )
+        Spacer(Modifier.height(12.dp))
+        relations.forEachIndexed { index, relation ->
+            val from = data.person(relation.fromId)?.name ?: "?"
+            val to = data.person(relation.toId)?.name ?: "?"
+            val arrow = when (relation.direction) {
+                RelationDirection.BOTH -> "↔"
+                RelationDirection.NONE -> "—"
+                RelationDirection.FORWARD -> "→"
+            }
+            Text(
+                text = relation.label.ifBlank { "未命名关系" },
+                style = RelTheme.typography.titleSmall,
+                color = colors.textPrimary,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "$from $arrow $to",
+                style = RelTheme.typography.labelSmall,
+                color = colors.textSecondary,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = relation.note.ifBlank { "暂无说明" },
+                style = RelTheme.typography.bodySmall,
+                color = if (relation.note.isBlank()) colors.textTertiary else colors.textPrimary,
+            )
+            if (index < relations.lastIndex) {
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = colors.line)
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        RelSecondaryButton(
+            text = "关闭",
+            onClick = onDismiss,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

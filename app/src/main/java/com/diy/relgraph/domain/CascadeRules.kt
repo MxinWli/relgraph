@@ -13,6 +13,7 @@ data class MergedRelation(
     val representative: Relation,
     val count: Int,
     val direction: RelationDirection,
+    val relations: List<Relation>,
 )
 
 /** 连线规则（R11）：同一对人物允许多条连线。 */
@@ -63,6 +64,7 @@ object RelationRules {
                     representative = representative,
                     count = group.size,
                     direction = direction,
+                    relations = group.sortedBy { it.id },
                 )
             }
 }

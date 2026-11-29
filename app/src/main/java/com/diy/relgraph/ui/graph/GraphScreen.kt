@@ -44,6 +44,7 @@ import java.io.ByteArrayOutputStream
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.diy.relgraph.data.entity.Person
+import com.diy.relgraph.data.entity.Relation
 import androidx.compose.ui.unit.Density
 import com.diy.relgraph.graph.BubbleLayout
 import com.diy.relgraph.graph.ForceLayout
@@ -109,6 +110,7 @@ fun GraphScreen(
     var pendingPng by remember { mutableStateOf<ByteArray?>(null) }
     var pendingPdf by remember { mutableStateOf<ByteArray?>(null) }
     var showSearch by remember { mutableStateOf(false) }
+    var edgeInfo by remember { mutableStateOf<List<Relation>?>(null) }
 
     fun captureScreen(): Bitmap? {
         val activity = context as? Activity ?: return null
@@ -189,6 +191,7 @@ fun GraphScreen(
         )
     }
 
+    val selectedEdgeIds = edgeInfo?.map { it.id }?.toSet().orEmpty()
     val visuals = remember(
         data,
         viewModel.filter,
@@ -199,6 +202,7 @@ fun GraphScreen(
         onlyGroupIds,
         viewModel.relationFilter,
         viewModel.mergeParallelEdges,
+        selectedEdgeIds,
     ) {
         GraphVisualsBuilder.build(
             data = data,
@@ -211,6 +215,7 @@ fun GraphScreen(
             onlyPersonIds = onlyGroupIds,
             allowedRelationLabels = viewModel.relationFilter,
             mergeParallelEdges = viewModel.mergeParallelEdges,
+            selectedRelationIds = selectedEdgeIds,
         )
     }
 
@@ -517,10 +522,15 @@ fun GraphScreen(
                     palette = palette,
                     backgroundColor = colors.background,
                     onTapNode = { personId ->
+                        edgeInfo = null
                         val request = viewModel.onNodeTap(personId)
                         if (request != null) onNewRelation(request.fromId, request.toId)
                     },
-                    onTapBlank = viewModel::clearSelection,
+                    onTapEdge = { relations -> edgeInfo = relations },
+                    onTapBlank = {
+                        edgeInfo = null
+                        viewModel.clearSelection()
+                    },
                     onDragStart = viewModel::onNodeDragStart,
                     onDragEnd = viewModel::onNodeDragEnd,
                     onDragFinished = {},
@@ -599,6 +609,13 @@ fun GraphScreen(
         )
     }
 
+    edgeInfo?.let { relations ->
+        RelationInfoDialog(
+            relations = relations,
+            data = data,
+            onDismiss = { edgeInfo = null },
+        )
+    }
     if (showSearch) {
         PersonSearchDialog(
             persons = focusGroup?.let { group ->

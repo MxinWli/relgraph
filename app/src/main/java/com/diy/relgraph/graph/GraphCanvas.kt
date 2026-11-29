@@ -22,6 +22,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import com.diy.relgraph.data.entity.Relation
 
 import kotlin.math.abs
 
@@ -39,6 +40,7 @@ fun GraphCanvas(
     palette: GraphPalette,
     backgroundColor: Color,
     onTapNode: (String) -> Unit,
+    onTapEdge: (List<Relation>) -> Unit,
     onTapBlank: () -> Unit,
     onDragStart: (String) -> Unit,
     onDragEnd: (String) -> Unit,
@@ -47,6 +49,7 @@ fun GraphCanvas(
 ) {
     val textMeasurer = rememberTextMeasurer()
     val currentOnTapNode by rememberUpdatedState(onTapNode)
+    val currentOnTapEdge by rememberUpdatedState(onTapEdge)
     val currentOnTapBlank by rememberUpdatedState(onTapBlank)
     val currentOnDragStart by rememberUpdatedState(onDragStart)
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
@@ -64,7 +67,7 @@ fun GraphCanvas(
                     val touchSlop = viewConfiguration.touchSlop
 
                     fun hitTest(position: Offset): String? {
-                        val threshold = GraphMetrics.NODE_RADIUS * camera.zoom + 12.dp.toPx()
+                        val threshold = GraphMetrics.NODE_RADIUS * camera.zoom + 4.dp.toPx()
                         var best: String? = null
                         var bestDistance = Float.MAX_VALUE
                         layout.nodes().forEach { node ->
@@ -72,6 +75,31 @@ fun GraphCanvas(
                                 (camera.worldToScreen(node.position) - position).getDistance()
                             if (distance <= threshold && distance < bestDistance) {
                                 best = node.id
+                                bestDistance = distance
+                            }
+                        }
+                        return best
+                    }
+
+                    fun hitTestEdge(position: Offset): EdgeVisual? {
+                        val threshold = 18.dp.toPx()
+                        var best: EdgeVisual? = null
+                        var bestDistance = Float.MAX_VALUE
+                        visuals.edges.forEach { edge ->
+                            val fromNode = layout.node(edge.fromId) ?: return@forEach
+                            val toNode = layout.node(edge.toId) ?: return@forEach
+                            val a = camera.worldToScreen(fromNode.position)
+                            val b = camera.worldToScreen(toNode.position)
+                            val ab = b - a
+                            val ap = position - a
+                            val lengthSquared = ab.x * ab.x + ab.y * ab.y
+                            if (lengthSquared < 1f) return@forEach
+                            val t = ((ap.x * ab.x + ap.y * ab.y) / lengthSquared)
+                                .coerceIn(0f, 1f)
+                            val closest = a + ab * t
+                            val distance = (position - closest).getDistance()
+                            if (distance <= threshold && distance < bestDistance) {
+                                best = edge
                                 bestDistance = distance
                             }
                         }
@@ -148,7 +176,12 @@ fun GraphCanvas(
                             if (tapped != null) {
                                 currentOnTapNode(tapped)
                             } else {
-                                currentOnTapBlank()
+                                val edge = hitTestEdge(down.position)
+                                if (edge != null) {
+                                    currentOnTapEdge(edge.relations)
+                                } else {
+                                    currentOnTapBlank()
+                                }
                             }
                         }
                     }

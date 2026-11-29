@@ -54,6 +54,10 @@ data class EdgeVisual(
     val highlighted: Boolean,
     /** 同一对人物、同一方向合并后的关系数；1 表示普通单条。 */
     val count: Int = 1,
+    /** 这条视觉线代表的所有原始关系（合并线可能多条）。 */
+    val relations: List<Relation> = emptyList(),
+    /** 当前被点击选中的连线（用于线宽/标签/弹窗）。 */
+    val selected: Boolean = false,
 )
 
 data class GraphVisuals(
@@ -76,6 +80,7 @@ object GraphVisualsBuilder {
         onlyPersonIds: Set<String>? = null,
         allowedRelationLabels: Set<String> = emptySet(),
         mergeParallelEdges: Boolean = true,
+        selectedRelationIds: Set<String> = emptySet(),
     ): GraphVisuals {
         val hasTime = VisibilityRules.hasTimePoints(data.timePoints)
         val t = VisibilityRules.clampIndex(timeIndex, data.timePoints.size)
@@ -180,7 +185,7 @@ object GraphVisualsBuilder {
             RelationRules.mergeParallel(shownRelations)
         } else {
             shownRelations.map {
-                com.diy.relgraph.domain.MergedRelation(it, 1, it.direction)
+                com.diy.relgraph.domain.MergedRelation(it, 1, it.direction, listOf(it))
             }
         }
         val edges = mergedRelations.map { merged ->
@@ -207,6 +212,8 @@ object GraphVisualsBuilder {
                 dimmed = endpointDimmed || (selectedId != null && !highlighted),
                 highlighted = highlighted,
                 count = merged.count,
+                relations = merged.relations,
+                selected = merged.relations.any { it.id in selectedRelationIds },
             )
         }
 
