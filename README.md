@@ -1,6 +1,6 @@
 ﻿# 关系图谱（Android）· v2.2.1
 
-个人使用、纯本地、单机的「通用关系图谱编辑器」。每张图谱由人物、连线、自定义字段组成，以力导向网状图展示；分类、颜色、聚拢方式全部由用户自定义。
+纯deepseek生成、个人使用、纯本地、单机的「通用关系图谱编辑器」。每张图谱由人物、连线、自定义字段组成，以力导向网状图展示；分类、颜色、聚拢方式全部由用户自定义。
 
 ## 下载
 
@@ -79,91 +79,6 @@
 
 截图来自模拟器实际运行（v1.1–v2.0，部分为冒烟测试数据）。
 
-## 版本管理（Git）
-
-项目已经初始化 Git 并提交过版本。`commit`（提交）是给当前全部源码拍一张快照，记录在项目根目录的 **`.git` 隐藏目录**里，不会生成一个叫“提交”的普通文件；在资源管理器里默认看不到 `.git`（需要打开「显示隐藏的项目」）。
-
-查看历史：
-
-```powershell
-git log --oneline          # 每次提交的一行摘要
-git status                 # 当前有哪些改动还没提交
-git diff                   # 未提交的具体改动
-```
-
-Android Studio 里：底部 `Git` 面板，或菜单 `View → Tool Windows → Git`；右键文件/目录也有 `Git → Show History`。
-
-不想用 Git：删除 `.git` 目录即可（不影响源码），但不建议——迭代时靠它回滚和对比最方便。人类可读的版本记录见 `CHANGELOG.md`。
-
-### 为什么在 GitHub 上看不到
-
-本地仓库目前**没有配置远程仓库**（`git remote -v` 输出为空），所以提交只存在本机 `.git` 里，GitHub 上不会有。要发布到 GitHub：
-
-1. 在 GitHub 新建一个**空**仓库（不要勾选自动生成 README / .gitignore）；
-2. 在本目录执行：
-
-```powershell
-git branch -M main
-git remote add origin https://github.com/<你的用户名>/<仓库名>.git
-git push -u origin main
-```
-
-3. 认证：HTTPS 需要 Personal Access Token（GitHub 密码已不能用于 push），或改用 SSH；也可以在 Android Studio 里登录 GitHub 后通过 `Git → Push` 推送。推送成功后，网页上就能看到每次提交和 diff。
-
-## 在电脑上运行（推荐先这样验收）
-
-双击项目根目录的 **`启动电脑版.bat`**。脚本会自动：
-
-1. 检查/启动一个有窗口的 Android 模拟器（默认 AVD `relgraph`；如果当前模拟器是无窗口模式，会重启成可见窗口）；
-2. 调用 `scripts/build.ps1` 构建 debug APK；
-3. 安装并打开 App；
-4. 把 APK 复制到 `dist\relgraph-debug.apk`。
-
-首次启动模拟器需要 1–2 分钟。命令行用法：
-
-```powershell
-.\scripts\run-pc.ps1              # 有窗口，构建+安装+启动
-.\scripts\run-pc.ps1 -NoBuild     # 不重新构建，直接安装现有 APK
-.\scripts\run-pc.ps1 -Headless    # 无窗口（自动化）
-.\scripts\run-pc.ps1 -RestartEmulator  # 强制重启为有窗口模拟器
-```
-
-电脑上验收满意后，把 `dist\relgraph-debug.apk` 传到手机，允许「安装未知应用」即可安装。电脑和手机跑的是同一份 APK。
-
-> 这里没有做 Windows 原生版：UI 是 Jetpack Compose，最省事且效果一致的方案是用 Android 模拟器直接跑同一 APK。
-
-## 快速开始
-
-环境要求：JDK 17、Android SDK Platform 34、Build-Tools 34.0.0。
-
-```powershell
-# 1. 配置 SDK（Android Studio 打开项目会自动生成 local.properties）
-#    local.properties: sdk.dir=D\:\\AndroidToolchain\\android-sdk
-
-# 2. 打包 debug APK
-.\scripts\build.ps1
-
-# 3. 运行单元测试
-.\scripts\test.ps1
-```
-
-也可以直接使用 Gradle：
-
-```powershell
-.\gradlew :app:assembleDebug
-.\gradlew :app:testDebugUnitTest   # 见下方“Windows 中文路径”说明
-```
-
-Android Studio：直接打开项目根目录，Sync 后运行 `app`。
-
-### Windows 中文路径注意
-
-本仓库目录名含中文（`关系图谱`）。这在 Windows + AGP 下有已知限制，项目已做如下处理：
-
-- `gradle.properties` 增加 `android.overridePathCheck=true`，否则 AGP 直接拒绝构建；
-- 实测**打包 APK、编译 Kotlin 在中文路径下都正常**；
-- 但 Gradle 的单元测试 worker 在部分 Windows/JDK 17 环境下会因 classpath 编码问题报 `ClassNotFoundException`。`scripts/test.ps1` 会自动在 `%LOCALAPPDATA%\relgraph-build` 建一个 ASCII 目录联接（junction），再从联接路径执行测试，从而绕开该问题；
-- `scripts/build.ps1`、`scripts/test.ps1` 都做了同样的自动处理。若长期迭代，建议把仓库移到纯 ASCII 路径（如 `D:\Projects\relgraph`），可完全避免此类问题。
 
 ## 功能清单
 
