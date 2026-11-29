@@ -2,13 +2,24 @@
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,6 +54,7 @@ import com.diy.relgraph.graph.EgoDirection
 import com.diy.relgraph.graph.EgoNetwork
 import com.diy.relgraph.graph.EgoNeighbor
 import com.diy.relgraph.graph.GraphPalette
+import com.diy.relgraph.ui.components.RelIconButton
 import com.diy.relgraph.ui.theme.RelTheme
 import com.diy.relgraph.util.ImageStore
 import kotlin.math.PI
@@ -88,6 +100,39 @@ fun EgoCanvas(
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     var size by remember { mutableStateOf(IntSize.Zero) }
+    var scale by remember { mutableFloatStateOf(1f) }
+    var pan by remember { mutableStateOf(Offset.Zero) }
+    val currentScale by rememberUpdatedState(scale)
+    val currentPan by rememberUpdatedState(pan)
+
+    LaunchedEffect(network.centerId) {
+        scale = 1f
+        pan = Offset.Zero
+    }
+
+    fun clampPan(value: Offset, s: Float): Offset {
+        if (size.width == 0 || size.height == 0) return Offset.Zero
+        val maxX = (s - 1f) * size.width / 2f
+        val maxY = (s - 1f) * size.height / 2f
+        return Offset(value.x.coerceIn(-maxX, maxX), value.y.coerceIn(-maxY, maxY))
+    }
+
+    fun zoomBy(factor: Float) {
+        val next = (scale * factor).coerceIn(1f, 3f)
+        scale = next
+        pan = if (next <= 1.001f) Offset.Zero else clampPan(pan, next)
+    }
+
+    fun resetZoom() {
+        scale = 1f
+        pan = Offset.Zero
+    }
+
+    val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+        val next = (scale * zoomChange).coerceIn(1f, 3f)
+        scale = next
+        pan = if (next <= 1.001f) Offset.Zero else clampPan(pan + panChange, next)
+    }
     val centerPerson = data.person(network.centerId)
     if (centerPerson == null) return
 
@@ -203,13 +248,21 @@ fun EgoCanvas(
 
     Box(modifier = modifier.onSizeChanged { size = it }) {
         val geo = geometry
+
+        fun toScreen(point: Offset): Offset = geo?.let {
+            it.center + (point - it.center) * currentScale + currentPan
+        } ?: point
+
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
+                .transformable(transformState)
                 .pointerInput(geo) {
                     detectTapGestures { tap ->
-                        val hit = geo?.nodes?.firstOrNull {
-                            (tap - it.center).getDistance() <= it.radius + 10.dp.toPx()
+                        val g = geo ?: return@detectTapGestures
+                        val hit = g.nodes.firstOrNull {
+                            val center = g.center + (it.center - g.center) * currentScale + currentPan
+                            (tap - center).getDistance() <= it.radius * currentScale + 10.dp.toPx()
                         }
                         if (hit != null) onSwitchPerson(hit.person.id)
                     }
@@ -217,32 +270,69 @@ fun EgoCanvas(
         ) {
             if (geo == null) return@Canvas
             geo.edges.forEach { edge ->
+                val start = toScreen(edge.from)
+                val end = toScreen(edge.to)
                 drawLine(
                     color = palette.edgeDefault.copy(alpha = 0.65f),
-                    start = edge.from,
-                    end = edge.to,
-                    strokeWidth = 1.2.dp.toPx(),
+                    start = start,
+                    end = end,
+                    strokeWidth = 1.2.dp.toPx() * currentScale.coerceIn(1f, 2f),
                 )
                 when (edge.neighbor.direction) {
-                    EgoDirection.OUT -> drawArrowHead(edge.to, edge.from, palette.edgeDefault)
-                    EgoDirection.IN -> drawArrowHead(edge.from, edge.to, palette.edgeDefault)
+                    EgoDirection.OUT -> drawArrowHead(end, start, palette.edgeDefault)
+                    EgoDirection.IN -> drawArrowHead(start, end, palette.edgeDefault)
                     EgoDirection.BOTH -> {
-                        drawArrowHead(edge.to, edge.from, palette.edgeDefault)
-                        drawArrowHead(edge.from, edge.to, palette.edgeDefault)
+                        drawArrowHead(end, start, palette.edgeDefault)
+                        drawArrowHead(start, end, palette.edgeDefault)
                     }
                     EgoDirection.NONE -> Unit
                 }
                 if (edge.label.isNotBlank() && edge.showLabel) {
                     drawEdgeLabel(
                         text = edge.label,
-                        midpoint = edge.from + (edge.to - edge.from) * 0.55f,
+                        midpoint = toScreen(edge.from + (edge.to - edge.from) * 0.55f),
                         palette = palette,
                         textMeasurer = textMeasurer,
                     )
                 }
             }
-            geo.centerVisual?.let { drawEgoNode(it, palette, textMeasurer) }
-            geo.nodes.forEach { drawEgoNode(it, palette, textMeasurer) }
+            geo.centerVisual?.let {
+                drawEgoNode(
+                    it.copy(center = toScreen(it.center), radius = it.radius * currentScale),
+                    palette,
+                    textMeasurer,
+                )
+            }
+            geo.nodes.forEach {
+                drawEgoNode(
+                    it.copy(center = toScreen(it.center), radius = it.radius * currentScale),
+                    palette,
+                    textMeasurer,
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            RelIconButton(
+                icon = Icons.Outlined.Remove,
+                contentDescription = "缩小",
+                onClick = { zoomBy(1f / 1.25f) },
+            )
+            RelIconButton(
+                icon = Icons.Outlined.Add,
+                contentDescription = "放大",
+                onClick = { zoomBy(1.25f) },
+            )
+            RelIconButton(
+                icon = Icons.Outlined.Refresh,
+                contentDescription = "重置缩放",
+                onClick = ::resetZoom,
+            )
         }
 
         if (network.neighbors.isEmpty()) {
@@ -257,9 +347,9 @@ fun EgoCanvas(
         }
         Text(
             text = if ((geo?.hidden ?: 0) > 0) {
-                "点邻居切换中心 · 另有 ${geo?.hidden} 人未显示，可返回总图查看"
+                "双指缩放 / 拖动 · 点邻居切换中心 · 另有 ${geo?.hidden} 人未显示"
             } else {
-                "点邻居切换中心 · 返回图谱查看完整关系"
+                "双指缩放 / 拖动 · 点邻居切换中心"
             },
             style = RelTheme.typography.labelSmall,
             color = RelTheme.colors.textTertiary,
@@ -269,7 +359,6 @@ fun EgoCanvas(
         )
     }
 }
-
 private data class EgoGeometry(
     val center: Offset,
     val centerRadius: Float,
