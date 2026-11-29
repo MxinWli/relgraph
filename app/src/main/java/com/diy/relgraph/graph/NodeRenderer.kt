@@ -158,7 +158,7 @@ object NodeRenderer {
             com.diy.relgraph.data.entity.RelationDirection.NONE -> Unit
         }
 
-        if (edge.label.isNotBlank() && (showLabel || edge.highlighted)) {
+        if (edge.label.isNotBlank() && (showLabel || edge.highlighted || edge.count > 1)) {
             drawEdgeLabel(
                 text = edge.label,
                 midpoint = Offset((start.x + end.x) / 2f, (start.y + end.y) / 2f) + lateral,

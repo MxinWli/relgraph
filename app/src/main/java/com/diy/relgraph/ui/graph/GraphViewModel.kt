@@ -64,6 +64,10 @@ class GraphViewModel(
     var relationFilter by mutableStateOf<Set<String>>(emptySet())
         private set
 
+    /** 同一对人物、同一方向的多条关系是否合并为一条。 */
+    var mergeParallelEdges by mutableStateOf(true)
+        private set
+
     /** 100+ 人物时先显示分组总览，再下钻。 */
     var overviewMode by mutableStateOf(false)
         private set
@@ -270,6 +274,10 @@ class GraphViewModel(
 
     fun clearRelationFilter() {
         relationFilter = emptySet()
+    }
+
+    fun toggleMergeParallelEdges() {
+        mergeParallelEdges = !mergeParallelEdges
     }
 
     fun setTime(index: Int) {

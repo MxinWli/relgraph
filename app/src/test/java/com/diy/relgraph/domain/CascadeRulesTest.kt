@@ -1,4 +1,4 @@
-package com.diy.relgraph.domain
+﻿package com.diy.relgraph.domain
 
 import com.diy.relgraph.data.entity.FieldRole
 import com.diy.relgraph.data.entity.RelationDirection
@@ -70,6 +70,22 @@ class CascadeRulesTest {
         assertEquals(2, RelationRules.groupByPair(relations)[RelationRules.pairKey(relations[0])]?.size)
     }
 
+    @Test
+    fun `同向多条关系合并，反向关系仍保留`() {
+        val relations = listOf(
+            Fixtures.relation("r1", "a", "b", label = "宿敌"),
+            Fixtures.relation("r2", "a", "b", label = "互相嫌弃"),
+            Fixtures.relation("r3", "b", "a", label = "旧友"),
+            Fixtures.relation("r4", "a", "c", label = "同僚"),
+        )
+
+        val merged = RelationRules.mergeParallel(relations)
+        assertEquals(2, merged.size)
+        val ab = merged.first { it.representative.id == "r1" }
+        assertEquals(3, ab.count)
+        assertEquals(RelationDirection.BOTH, ab.direction)
+        assertEquals(1, merged.first { it.representative.id == "r4" }.count)
+    }
     @Test
     fun `与某人相关的连线包含发出和接收`() {
         val relations = listOf(

@@ -1,4 +1,4 @@
-package com.diy.relgraph.domain
+﻿package com.diy.relgraph.domain
 
 import com.diy.relgraph.data.entity.Field
 import com.diy.relgraph.data.entity.FieldOption
@@ -6,6 +6,14 @@ import com.diy.relgraph.data.entity.Person
 import com.diy.relgraph.data.entity.PersonCustomField
 import com.diy.relgraph.data.entity.PersonFieldValue
 import com.diy.relgraph.data.entity.Relation
+import com.diy.relgraph.data.entity.RelationDirection
+
+/** 同向合并后的连线：representative 保留样式，count 是这一对之间同向关系数。 */
+data class MergedRelation(
+    val representative: Relation,
+    val count: Int,
+    val direction: RelationDirection,
+)
 
 /** 连线规则（R11）：同一对人物允许多条连线。 */
 object RelationRules {
@@ -31,6 +39,32 @@ object RelationRules {
     /** 按无向对分组，组内顺序稳定，用于在同一对人物之间错开多条线。 */
     fun groupByPair(relations: List<Relation>): Map<Pair<String, String>, List<Relation>> =
         relations.groupBy { pairKey(it) }
+
+    /**
+     * 同一对人物（方向无关）的多条关系合并为一条，代表关系取 id 最小的一条。
+     * 如果组内方向不一致，合并后的方向为 BOTH，避免两条反向线完全重叠。
+     */
+    fun mergeParallel(relations: List<Relation>): List<MergedRelation> =
+        relations
+            .groupBy { pairKey(it) }
+            .values
+            .map { group ->
+                val representative = group.minBy { it.id }
+                val directions = group.map { it.direction }.toSet()
+                val forwardOrientation = group.map {
+                    it.fromId == representative.fromId && it.toId == representative.toId
+                }.toSet()
+                val direction = when {
+                    forwardOrientation.size > 1 -> RelationDirection.BOTH
+                    directions.contains(RelationDirection.BOTH) -> RelationDirection.BOTH
+                    else -> directions.first()
+                }
+                MergedRelation(
+                    representative = representative,
+                    count = group.size,
+                    direction = direction,
+                )
+            }
 }
 
 /**

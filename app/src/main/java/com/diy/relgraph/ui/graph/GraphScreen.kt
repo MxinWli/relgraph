@@ -185,6 +185,7 @@ fun GraphScreen(
         viewModel.focusOnly,
         onlyGroupIds,
         viewModel.relationFilter,
+        viewModel.mergeParallelEdges,
     ) {
         GraphVisualsBuilder.build(
             data = data,
@@ -196,6 +197,7 @@ fun GraphScreen(
             focusOnly = viewModel.focusOnly,
             onlyPersonIds = onlyGroupIds,
             allowedRelationLabels = viewModel.relationFilter,
+            mergeParallelEdges = viewModel.mergeParallelEdges,
         )
     }
 
@@ -388,6 +390,18 @@ fun GraphScreen(
                                     viewModel.openRelationFilter()
                                 },
                             )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (viewModel.mergeParallelEdges) "展开同对关系" else "合并同对关系",
+                                        color = colors.textPrimary,
+                                    )
+                                },
+                                onClick = {
+                                    exportMenuOpen = false
+                                    viewModel.toggleMergeParallelEdges()
+                                },
+                            )
                         }
                         DropdownMenuItem(
                             text = { Text("导出 PDF", color = colors.textPrimary) },
@@ -442,7 +456,7 @@ fun GraphScreen(
             }
         }
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (showOverview && overview != null) {
+            if (showOverview) {
                 GroupOverviewCanvas(
                     overview = overview,
                     palette = palette,

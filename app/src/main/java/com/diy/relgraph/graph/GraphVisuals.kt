@@ -52,6 +52,8 @@ data class EdgeVisual(
     val offsetIndex: Float,
     val dimmed: Boolean,
     val highlighted: Boolean,
+    /** 同一对人物、同一方向合并后的关系数；1 表示普通单条。 */
+    val count: Int = 1,
 )
 
 data class GraphVisuals(
@@ -73,6 +75,7 @@ object GraphVisualsBuilder {
         focusOnly: Boolean = false,
         onlyPersonIds: Set<String>? = null,
         allowedRelationLabels: Set<String> = emptySet(),
+        mergeParallelEdges: Boolean = true,
     ): GraphVisuals {
         val hasTime = VisibilityRules.hasTimePoints(data.timePoints)
         val t = VisibilityRules.clampIndex(timeIndex, data.timePoints.size)
@@ -173,7 +176,15 @@ object GraphVisualsBuilder {
         } else {
             filteredRelations
         }
-        val edges = shownRelations.map { relation ->
+        val mergedRelations = if (mergeParallelEdges) {
+            RelationRules.mergeParallel(shownRelations)
+        } else {
+            shownRelations.map {
+                com.diy.relgraph.domain.MergedRelation(it, 1, it.direction)
+            }
+        }
+        val edges = mergedRelations.map { merged ->
+            val relation = merged.representative
             val highlighted = selectedId != null &&
                 (relation.fromId == selectedId || relation.toId == selectedId)
             val customColor = relation.color
@@ -184,17 +195,18 @@ object GraphVisualsBuilder {
                 relation = relation,
                 fromId = relation.fromId,
                 toId = relation.toId,
-                label = relation.label,
+                label = if (merged.count > 1) "×${merged.count}" else relation.label,
                 color = when {
                     highlighted -> palette.accent
                     customColor != null -> customColor
                     else -> palette.edgeDefault
                 },
                 dashed = relation.dashed,
-                direction = relation.direction,
-                offsetIndex = offsets[relation.id] ?: 0f,
+                direction = merged.direction,
+                offsetIndex = if (mergeParallelEdges) 0f else offsets[relation.id] ?: 0f,
                 dimmed = endpointDimmed || (selectedId != null && !highlighted),
                 highlighted = highlighted,
+                count = merged.count,
             )
         }
 
