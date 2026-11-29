@@ -270,6 +270,29 @@ fun PersonDisplayDialog(
             }
         }
 
+        val customFields = data.customFieldsOf(person.id)
+            .filter { it.key.isNotBlank() || it.value.isNotBlank() }
+        if (customFields.isNotEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            RelSectionLabel("个人字段")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                customFields.forEach { field ->
+                    Column {
+                        Text(
+                            text = field.key.ifBlank { "未命名" },
+                            style = RelTheme.typography.labelSmall,
+                            color = colors.textSecondary,
+                        )
+                        Text(
+                            text = field.value.ifBlank { "—" },
+                            style = RelTheme.typography.bodySmall,
+                            color = colors.textPrimary,
+                        )
+                    }
+                }
+            }
+        }
+
         if (relations.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
             RelSectionLabel("关系")
