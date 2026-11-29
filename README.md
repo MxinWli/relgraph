@@ -5,7 +5,7 @@
 ## 下载
 
 - [最新 APK（GitHub Releases）](https://github.com/MxinWli/relgraph/releases/latest)
-- [v2.2.1 APK 直接下载](https://github.com/MxinWli/relgraph/releases/download/v2.2.1/relgraph-v2.2.1-debug.apk)
+- [v2.2.2 APK 直接下载](https://github.com/MxinWli/relgraph/releases/download/v2.2.2/relgraph-v2.2.2-debug.apk)
 
 > 安装包是 debug 签名，适合直接侧载；Android 8.0+。
 
