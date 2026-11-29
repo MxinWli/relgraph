@@ -273,21 +273,25 @@ fun PersonDisplayDialog(
 
         val customFields = data.customFieldsOf(person.id)
             .filter { it.key.isNotBlank() || it.value.isNotBlank() }
+            .take(3)
         if (customFields.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
             RelSectionLabel("个人字段")
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 customFields.forEach { field ->
-                    Column {
+                    Row(verticalAlignment = Alignment.Top) {
                         Text(
                             text = field.key.ifBlank { "未命名" },
                             style = RelTheme.typography.labelSmall,
                             color = colors.textSecondary,
+                            modifier = Modifier.width(96.dp),
                         )
+                        Spacer(Modifier.width(10.dp))
                         Text(
                             text = field.value.ifBlank { "—" },
                             style = RelTheme.typography.bodySmall,
                             color = colors.textPrimary,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
