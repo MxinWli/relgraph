@@ -192,6 +192,7 @@ fun PersonDisplayDialog(
     onDismiss: () -> Unit,
     onAddRelation: () -> Unit,
     onDetail: () -> Unit,
+    onEgo: () -> Unit,
     onOpenPerson: (String) -> Unit,
 ) {
     val colors = RelTheme.colors
@@ -325,6 +326,11 @@ fun PersonDisplayDialog(
             RelPrimaryButton(
                 text = "添加连线",
                 onClick = onAddRelation,
+                modifier = Modifier.weight(1f),
+            )
+            RelSecondaryButton(
+                text = "关系图",
+                onClick = onEgo,
                 modifier = Modifier.weight(1f),
             )
             RelSecondaryButton(

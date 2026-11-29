@@ -76,6 +76,10 @@ class GraphViewModel(
     var focusGroupId by mutableStateOf<String?>(null)
         private set
 
+    /** 单人 Ego 图中心人物；null 表示普通图谱。 */
+    var egoPersonId by mutableStateOf<String?>(null)
+        private set
+
     private var overviewInitialized = false
 
     /** 只看选中人物的一跳邻居。 */
@@ -127,6 +131,22 @@ class GraphViewModel(
     fun closeGroup() {
         focusGroupId = null
         clearSelection()
+    }
+
+    fun openEgo(personId: String) {
+        showPersonWindow = false
+        selectedPersonId = null
+        focusOnly = false
+        egoPersonId = personId
+    }
+
+    fun switchEgo(personId: String) {
+        selectedPersonId = null
+        egoPersonId = personId
+    }
+
+    fun closeEgo() {
+        egoPersonId = null
     }
 
     private fun applyData(d: GraphData) {

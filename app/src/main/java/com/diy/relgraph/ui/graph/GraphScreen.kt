@@ -50,6 +50,7 @@ import com.diy.relgraph.graph.ForceLayout
 import com.diy.relgraph.graph.CameraState
 import com.diy.relgraph.graph.GraphCanvas
 import com.diy.relgraph.graph.GraphMetrics
+import com.diy.relgraph.graph.EgoNetworkLayout
 import com.diy.relgraph.graph.GroupOverviewLayout
 import com.diy.relgraph.graph.GraphPalette
 import com.diy.relgraph.graph.GraphVisualsBuilder
@@ -86,7 +87,19 @@ fun GraphScreen(
         GroupOverviewLayout.build(data, viewModel.timeIndex)
     }
     val focusGroup = overview?.groups?.firstOrNull { it.optionId == viewModel.focusGroupId }
-    val showOverview = viewModel.overviewMode &&
+    val egoNetwork = remember(data, viewModel.egoPersonId, viewModel.timeIndex, viewModel.relationFilter) {
+        viewModel.egoPersonId?.let { id ->
+            EgoNetworkLayout.build(
+                data = data,
+                centerId = id,
+                timeIndex = viewModel.timeIndex,
+                allowedLabels = viewModel.relationFilter,
+            )
+        }
+    }
+    val showEgo = viewModel.egoPersonId != null && egoNetwork != null
+    val showOverview = !showEgo &&
+        viewModel.overviewMode &&
         viewModel.focusGroupId == null &&
         overview != null &&
         overview.groups.size > 1
@@ -301,14 +314,21 @@ fun GraphScreen(
     val selectedPerson = data.person(viewModel.selectedPersonId)
 
     Column(modifier = Modifier.fillMaxSize()) {
-        BackHandler(enabled = viewModel.focusGroupId != null) {
+        BackHandler(enabled = showEgo) {
+            viewModel.closeEgo()
+        }
+        BackHandler(enabled = !showEgo && viewModel.focusGroupId != null) {
             viewModel.closeGroup()
         }
 
         RelTopBar(
             title = data.graph?.name ?: "图谱",
             onBack = {
-                if (viewModel.focusGroupId != null) viewModel.closeGroup() else onBack()
+                when {
+                    showEgo -> viewModel.closeEgo()
+                    viewModel.focusGroupId != null -> viewModel.closeGroup()
+                    else -> onBack()
+                }
             },
             actions = {
                 if (pendingCount > 0) {
@@ -325,7 +345,7 @@ fun GraphScreen(
                         onDismissRequest = { exportMenuOpen = false },
                         containerColor = colors.surface,
                     ) {
-                        if (overview != null && overview.groups.size > 1) {
+                        if (!showEgo && overview != null && overview.groups.size > 1) {
                             DropdownMenuItem(
                                 text = {
                                     Text(
@@ -363,7 +383,7 @@ fun GraphScreen(
                                 }
                             },
                         )
-                        if (!showOverview) {
+                        if (!showOverview && !showEgo) {
                             DropdownMenuItem(
                                 text = { Text("查找人物", color = colors.textPrimary) },
                                 onClick = {
@@ -424,7 +444,22 @@ fun GraphScreen(
             },
         )
 
-        if (focusGroup != null) {
+        if (showEgo && egoNetwork != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                RelChip(text = "← 返回图谱", onClick = viewModel::closeEgo)
+                Text(
+                    text = "${data.person(egoNetwork.centerId)?.name.orEmpty()} · 关系图",
+                    style = RelTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
+            }
+        } else if (focusGroup != null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -440,7 +475,7 @@ fun GraphScreen(
                 )
             }
         }
-        if (!showOverview && viewModel.relationFilter.isNotEmpty()) {
+        if (!showOverview && !showEgo && viewModel.relationFilter.isNotEmpty()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -456,7 +491,16 @@ fun GraphScreen(
             }
         }
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (showOverview) {
+            if (showEgo && egoNetwork != null) {
+                EgoCanvas(
+                    network = egoNetwork,
+                    data = data,
+                    imageStore = container.imageStore,
+                    palette = palette,
+                    onSwitchPerson = viewModel::switchEgo,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (showOverview) {
                 GroupOverviewCanvas(
                     overview = overview,
                     palette = palette,
@@ -483,14 +527,14 @@ fun GraphScreen(
                 )
             }
 
-            if (!showOverview && connectFromPerson != null) {
+            if (!showEgo && !showOverview && connectFromPerson != null) {
                 ConnectBanner(
                     personName = connectFromPerson.name,
                     onCancel = viewModel::cancelConnect,
                 )
             }
 
-            if (!showOverview && data.persons.isEmpty() && data.graph != null) {
+            if (!showEgo && !showOverview && data.persons.isEmpty() && data.graph != null) {
                 Box(modifier = Modifier.align(Alignment.Center)) {
                     RelEmptyState(
                         title = "这张图谱还没有人物",
@@ -524,8 +568,9 @@ fun GraphScreen(
             )
         }
 
-        GraphToolbar(
-            onAddPerson = {
+        if (!showEgo) {
+            GraphToolbar(
+                onAddPerson = {
                 scope.launch {
                     val id = container.personRepository.create(graphId, "新人物")
                     onEditPerson(id)
@@ -534,8 +579,9 @@ fun GraphScreen(
             onFilter = viewModel::openFilter,
             onFields = onFields,
             onTimeline = onTimeline,
-            filterActive = !viewModel.filter.isEmpty(),
-        )
+                filterActive = !viewModel.filter.isEmpty(),
+            )
+        }
     }
 
     if (viewModel.showRelationFilter) {
@@ -586,6 +632,9 @@ fun GraphScreen(
             onDetail = {
                 viewModel.closePersonWindow()
                 onEditPerson(selectedPerson.id)
+            },
+            onEgo = {
+                viewModel.openEgo(selectedPerson.id)
             },
             onOpenPerson = { otherId -> viewModel.select(otherId) },
         )
