@@ -166,8 +166,10 @@ fun EgoCanvas(
                 hidden = network.neighbors.size,
             )
         }
-        val innerR = maxR * 0.58f
-        val outerR = maxR * 0.94f
+        // 邻居少时把环拉大，给线段和名字留空间；邻居多时退回两圈。
+        val sparse = network.neighbors.size <= 6
+        val innerR = maxR * if (sparse) 0.80f else 0.62f
+        val outerR = maxR * 0.98f
         val nodeStep = neighborRadius * 2 + gap
         val capacityInner = max(6, floor(2 * PI * innerR / nodeStep).toInt())
         val capacityOuter = max(6, floor(2 * PI * outerR / nodeStep).toInt())
@@ -437,6 +439,8 @@ private fun DrawScope.drawEgoNode(
             ),
         )
     }
+    if (node.isCenter) return
+
     val label = textMeasurer.measure(
         text = node.person.name,
         style = TextStyle(
