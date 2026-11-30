@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.diy.relgraph.data.entity.Person
+import com.diy.relgraph.data.entity.Relation
 import com.diy.relgraph.data.model.GraphData
 import com.diy.relgraph.domain.ColorRules
 import com.diy.relgraph.graph.EgoDirection
@@ -74,6 +75,7 @@ private data class EgoNodeVisual(
     val initial: String,
     val initialColor: Color,
     val isCenter: Boolean,
+    val labelDirection: Offset = Offset(0f, 1f),
 )
 
 private data class EgoEdgeVisual(
@@ -95,6 +97,7 @@ fun EgoCanvas(
     imageStore: ImageStore,
     palette: GraphPalette,
     onSwitchPerson: (String) -> Unit,
+    onTapEdge: (List<Relation>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -202,6 +205,12 @@ fun EgoCanvas(
                         palette.onRingLight
                     },
                     isCenter = false,
+                    labelDirection = run {
+                        val lx = point.x - center.x
+                        val ly = point.y - center.y
+                        val length = kotlin.math.sqrt(lx * lx + ly * ly).coerceAtLeast(0.01f)
+                        Offset(lx / length, ly / length)
+                    },
                 )
                 val dx = point.x - center.x
                 val dy = point.y - center.y
@@ -218,7 +227,7 @@ fun EgoCanvas(
                         single != null -> single.label
                         else -> ""
                     },
-                    showLabel = neighbor.relations.size > 1 || shown.size <= 12,
+                    showLabel = false,
                 )
             }
         }
@@ -242,6 +251,7 @@ fun EgoCanvas(
                     palette.onRingLight
                 },
                 isCenter = true,
+                labelDirection = Offset(0f, -1f),
             ),
         )
     }
@@ -262,9 +272,25 @@ fun EgoCanvas(
                         val g = geo ?: return@detectTapGestures
                         val hit = g.nodes.firstOrNull {
                             val center = g.center + (it.center - g.center) * currentScale + currentPan
-                            (tap - center).getDistance() <= it.radius * currentScale + 10.dp.toPx()
+                            (tap - center).getDistance() <= it.radius * currentScale + 4.dp.toPx()
                         }
-                        if (hit != null) onSwitchPerson(hit.person.id)
+                        if (hit != null) {
+                            onSwitchPerson(hit.person.id)
+                        } else {
+                            val threshold = 18.dp.toPx()
+                            val edge = g.edges.firstOrNull { edge ->
+                                val a = toScreen(edge.from)
+                                val b = toScreen(edge.to)
+                                val ab = b - a
+                                val ap = tap - a
+                                val lengthSquared = ab.x * ab.x + ab.y * ab.y
+                                if (lengthSquared < 1f) return@firstOrNull false
+                                val t = ((ap.x * ab.x + ap.y * ab.y) / lengthSquared)
+                                    .coerceIn(0f, 1f)
+                                (tap - (a + ab * t)).getDistance() <= threshold
+                            }
+                            if (edge != null) onTapEdge(edge.neighbor.relations)
+                        }
                     }
                 },
         ) {
@@ -421,14 +447,21 @@ private fun DrawScope.drawEgoNode(
     )
     val padX = 5.dp.toPx()
     val padY = 2.dp.toPx()
+    val labelSize = Size(label.size.width + padX * 2, label.size.height + padY * 2)
+    val direction = node.labelDirection
+    val labelCenter = node.center + direction * (node.radius + 4.dp.toPx() + labelSize.height / 2f)
+    val unclamped = Offset(
+        labelCenter.x - labelSize.width / 2f,
+        labelCenter.y - labelSize.height / 2f,
+    )
     val topLeft = Offset(
-        node.center.x - label.size.width / 2f - padX,
-        node.center.y + node.radius + 4.dp.toPx(),
+        unclamped.x.coerceIn(0f, (size.width - labelSize.width).coerceAtLeast(0f)),
+        unclamped.y.coerceIn(0f, (size.height - labelSize.height).coerceAtLeast(0f)),
     )
     drawRoundRect(
         color = palette.background.copy(alpha = 0.9f),
         topLeft = topLeft,
-        size = Size(label.size.width + padX * 2, label.size.height + padY * 2),
+        size = labelSize,
         cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
     )
     drawText(label, topLeft = topLeft + Offset(padX, padY))

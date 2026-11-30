@@ -320,6 +320,7 @@ fun GraphScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         BackHandler(enabled = showEgo) {
+            edgeInfo = null
             viewModel.closeEgo()
         }
         BackHandler(enabled = !showEgo && viewModel.focusGroupId != null) {
@@ -330,7 +331,10 @@ fun GraphScreen(
             title = data.graph?.name ?: "图谱",
             onBack = {
                 when {
-                    showEgo -> viewModel.closeEgo()
+                    showEgo -> {
+                        edgeInfo = null
+                        viewModel.closeEgo()
+                    }
                     viewModel.focusGroupId != null -> viewModel.closeGroup()
                     else -> onBack()
                 }
@@ -457,7 +461,10 @@ fun GraphScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                RelChip(text = "← 返回图谱", onClick = viewModel::closeEgo)
+                RelChip(text = "← 返回图谱", onClick = {
+                    edgeInfo = null
+                    viewModel.closeEgo()
+                })
                 Text(
                     text = "${data.person(egoNetwork.centerId)?.name.orEmpty()} · 关系图",
                     style = RelTheme.typography.bodySmall,
@@ -502,7 +509,11 @@ fun GraphScreen(
                     data = data,
                     imageStore = container.imageStore,
                     palette = palette,
-                    onSwitchPerson = viewModel::switchEgo,
+                    onSwitchPerson = { id ->
+                        edgeInfo = null
+                        viewModel.switchEgo(id)
+                    },
+                    onTapEdge = { relations -> edgeInfo = relations },
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (showOverview) {
@@ -526,7 +537,16 @@ fun GraphScreen(
                         val request = viewModel.onNodeTap(personId)
                         if (request != null) onNewRelation(request.fromId, request.toId)
                     },
-                    onTapEdge = { relations -> edgeInfo = relations },
+                    onTapEdge = { relations ->
+                        val center = viewModel.selectedPersonId
+                            ?: relations.firstOrNull()?.fromId
+                        if (center != null) {
+                            edgeInfo = null
+                            viewModel.openEgo(center)
+                        } else {
+                            edgeInfo = relations
+                        }
+                    },
                     onTapBlank = {
                         edgeInfo = null
                         viewModel.clearSelection()

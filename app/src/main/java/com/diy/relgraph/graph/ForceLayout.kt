@@ -135,33 +135,9 @@ class ForceLayout {
             }
         }
 
-        // 2. 连线弹簧：默认 125 / 0.025，选中时 80 / 0.06
-        edges.forEach { edge ->
-            val a = nodes[edge.fromId] ?: return@forEach
-            val b = nodes[edge.toId] ?: return@forEach
-            val dx = b.x - a.x
-            val dy = b.y - a.y
-            val dist = sqrt(dx * dx + dy * dy).coerceAtLeast(0.01f)
-            val target = if (edge.selected) {
-                ForceConstants.SELECTED_SPRING_LENGTH
-            } else {
-                ForceConstants.SPRING_LENGTH
-            }
-            val strength = if (edge.selected) {
-                ForceConstants.SELECTED_SPRING_STRENGTH
-            } else {
-                ForceConstants.SPRING_STRENGTH
-            }
-            val groupFactor = if (edge.crossGroup) ForceConstants.CROSS_GROUP_SPRING_FACTOR else 1f
-            val force = (dist - target) * strength * groupFactor * alpha * dt
-            val fx = dx / dist * force
-            val fy = dy / dist * force
-            a.vx += fx
-            a.vy += fy
-            b.vx -= fx
-            b.vy -= fy
-        }
-
+        // 2. 连线只负责连接，不参与布局：这里刻意不施加任何弹簧力。
+        //    节点位置由用户拖拽、聚拢锚点、泡泡约束和体积碰撞决定。
+        //    edges 参数保留用于兼容调用方，不再读取。
         // 3. 聚拢：成员被所属组的实时重心吸引，锚点只做很弱的定位（4.4）
         if (structure.groups.isNotEmpty()) {
             val parentCentroids = structure.parentGroups.mapValues { (_, ids) ->
